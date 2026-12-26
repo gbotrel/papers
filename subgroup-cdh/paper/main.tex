@@ -1,0 +1,832 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\IfFileExists{stmaryrd.sty}{\usepackage{stmaryrd}}{%
+  \newcommand{\llbracket}{\mathopen{[\mkern-2.7mu[}}%
+  \newcommand{\rrbracket}{\mathclose{]\mkern-2.7mu]}}%
+}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+
+\setlength{\emergencystretch}{1.5em}
+\setlist{itemsep=2.5pt,topsep=4.5pt,parsep=0pt}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\HH}{\mathbb{H}}
+\newcommand{\SL}{\mathrm{SL}}
+\newcommand{\Sp}{\mathrm{Sp}}
+\newcommand{\Hom}{\mathrm{Hom}}
+\newcommand{\Span}{\mathrm{span}}
+\newcommand{\supp}{\operatorname{supp}}
+\newcommand{\lead}{\operatorname{lead}}
+\newcommand{\rk}{\operatorname{rank}}
+\newcommand{\wt}{\operatorname{wt}}
+\newcommand{\ord}{\operatorname{ord}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\tO}{\widetilde{O}}
+\newcommand{\Lsub}[3]{L_{#1}\!\left[#2,#3\right]}
+\newcommand{\bits}{\ensuremath{\,\mathrm{b}}}
+
+\title{Subexponential Subgroup Diffie--Hellman in Finite Fields}
+\author{Gautam Botrel \\ \texttt{gautam.botrel@zclair.io}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Multiplicative subgroups of prime order $r$ inside a finite field $\F_q^\times$ inherit the ambient field's addition law: summing a generator over quadratic exponents forms a Gauss sum that isolates the Square Diffie--Hellman value $g^{s^2}$---and hence the Computational Diffie--Hellman (CDH) value $g^{ab}$---without discrete logarithms. Without divisibility assumptions on $r - 1$, we evaluate this sum in subexponential time $L_r[1/2]\cdot\poly(\log q)$ and $r^{o(1)}\cdot\poly(\log q)$ space governed solely by $r$ rather than $q$---first unconditionally inside $\F_q$ via formal theta doubling (with balanced-ternary leaf sharing of rank $L^{\log_3 2}$ and an $L^{227/414}$ lower bound), and second over $\C$ via Galois-paired cyclotomic CRT characters and square-root-free shifted Riemann duplication.
+
+Composing either solver with our uniform $L_r[1/3]$ reduction from discrete logarithms to Diffie--Hellman solves Subgroup-DLP in time $L_r[1/2]\cdot\poly(\log q)$ for every prime $r$. For pairing-based cryptography, increasing the embedding degree $k$ to defeat Special TNFS (as in BLS24, BLS48, KSS16, and KSS18) therefore cannot raise subexponential-memory security beyond $L_r[1/2]$: across $27$ standardized pairing-friendly curves, our target-group evaluation beats Cold Special TNFS on $12$ curves and Pollard's $\rho$ on $11$ of them, complementing the $\Omega(r^{1/3})$-memory $\tO(r^{1/3})$ orbit-batching attack. Finally, precision--query conservation and Schur-complement degeneracy rule out sub-quartic CRT shortcuts across seven candidate lifts.
+\end{abstract}
+
+\section{Introduction}
+\label{sec:intro}
+
+Unlike an abstract cyclic group, a prime-order multiplicative subgroup $\mu_r = \langle g \rangle \subset \F_q^\times$ sits inside an ambient ring equipped with field addition. Summing powers of $g$ over a quadratic exponent $v^2 + 2vs$ completes the square in the exponent and factors out $g^{-s^2}$ times a fixed quadratic Gauss sum in $\F_q$. Evaluating three such sums reduces the Subgroup Computational Diffie--Hellman (Subgroup-CDH) problem---computing $g^{ab}$ from $(g, g^a, g^b) \in \mu_r^3$---to evaluating a structured exponential sum over $\Z/r\Z$ without ever computing discrete logarithms in the surrounding field $\F_q$.
+
+This distinction matters whenever the ambient field $q = p^k$ is much larger than the subgroup order $r$, as in Schnorr subgroups and the target group $G_T = \mu_r \subset \F_{p^k}^\times$ of pairing-based cryptography. Ambient index-calculus algorithms---the Number Field Sieve (NFS)~\cite{Coppersmith93,Gordon93,Schirokauer93}, Tower and Special Tower NFS (TNFS/STNFS)~\cite{KimBarbulescu16,BarbulescuDuquesne19,Guillevic20,ElHousniGuillevic22}, and the unconditional odd-characteristic algorithm of~\cite{Hexagon03004}---scale as $\Lsub{q}{1/3}{c}$ in the full field size $q = p^k$, prompting high-embedding-degree designs ($k \in \{16, 18, 24, 48\}$) that push $p^k$ far beyond STNFS reach while keeping $r$ near $2^{256}$--$2^{517}$. Conversely, rational-series orbit batching~\cite{BotrelOrbitBatch26} solves Subgroup-DLP directly in $\tO(r^{1/3}\log q)$ time, provided $r - 1$ admits a medium divisor $d$ divisible by $\ord_r(p)$ and $\Omega(r^{1/3})$ physical memory is available ($T \cdot S^2 = \tO(r)$). Prior to this work, when $r - 1$ lacked suitable divisors or working memory was bounded below $r^{\varepsilon}$, Pollard's $\rho$ ($\tO(r^{1/2}\log q)$ time, $O(\log q)$ space) remained the only $q$-independent attack.
+
+\begin{table}[t]
+\centering
+\caption{Algorithms for prime-order subgroups $\mu_r \subset \F_q^\times$ ($q = p^k$, odd characteristic $p$). Composing either Subgroup-CDH solver below with the uniform $L_r[1/3]$ reduction of~\cite{BotrelCDH26} solves Subgroup-DLP in the same $L_r[1/2]\cdot\poly(\log q)$ time.}
+\label{tab:landscape}
+\footnotesize
+\setlength{\tabcolsep}{2.7pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Algorithm & Target & Assumptions & Time & Space \\
+\midrule
+NFS / STNFS~\cite{Coppersmith93,KimBarbulescu16,BarbulescuDuquesne19} & DLP & Standard NFS heuristics & $\Lsub{q}{1/3}{c}$ & $\Lsub{q}{1/3}{c'}$ \\
+Uniform odd-char.~\cite{Hexagon03004} & DLP & Unconditional & $\Lsub{q}{1/3}{O(1)}$ & $\Lsub{q}{1/3}{O(1)}$ \\
+Pollard's $\rho$ & DLP & Generic group & $\tO(r^{1/2}\log q)$ & $O(\log q)$ \\
+Orbit batching~\cite{BotrelOrbitBatch26} & DLP & Uncond.; $\ord_r(p) \mid d \mid (r{-}1)$ & $\tO(r^{1/3}\log q)$ & $\Theta(r^{1/3}\log q)$ \\
+\midrule
+Pure-$\F_q$ theta (Thm.~\ref{thm:engine1}) & CDH & Unconditional (Las Vegas) & $\Lsub{r}{1/2}{c_1}\cdot\tO(\log q)$ & $\Lsub{r}{1/2}{O(1)}\cdot\poly(\log q)$ \\
+Cyclotomic-CRT (Thm.~\ref{thm:engine2}) & CDH & Siegel cusp \& split-prime & $\Lsub{r}{1/2}{0}\cdot\poly(\log q)$ & $\exp(O(\sqrt{\ln r}))\cdot\poly(\log q)$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Contributions}
+
+Table~\ref{tab:landscape} summarizes the finite-field subgroup landscape. Without divisibility assumptions on $r - 1$ and using $r^{o(1)}\cdot\poly(\log q)$ space, we establish:
+
+\begin{enumerate}[leftmargin=*]
+\item \emph{Unconditional pure-characteristic-$p$ Subgroup-CDH (Sections~\ref{sec:gauss}--\ref{sec:unavg}).}
+We prove $G_r G_r^{(-)} = r \neq 0$ in $\F_q$ for every odd prime $r \mid (q-1)$, showing that the Gauss--Hankel--Circulant matrix has full rank $r$ and that quadratic extraction succeeds across all secrets if and only if covering weights are constant in $\F_q$ (Theorem~\ref{thm:gauss}). On the unaveraged congruence subgroup $G_1^\pm(Y)$ (and $G_4^\pm(Y)$ for $\Z^d$), modulo-$\ell$ Sturm theory proves unit prime-to-$Y$ covering denominators at the Sturm bound (Theorem~\ref{thm:unavg_denom}). Coupling $t$-round zero-dilation carry contraction with a multivariate $\mu_r^{dt}$ deformation of the auxiliary theta tower yields an unconditional Las Vegas Subgroup-CDH algorithm of time $\Lsub{r}{1/2}{c_1}\cdot\tO(\log q)$ (Theorem~\ref{thm:engine1}), dominating $\Lsub{q}{1/3}{O(1)}$ whenever $\ln q \gg (\ln r)^{3/2}/\sqrt{\ln\ln r}$.
+
+\item \emph{Balanced-ternary formal theta leaf sharing (Section~\ref{sec:bt}).}
+While one-step parallelogram separation rank is at least $L$ on any $L$-point support (Theorem~\ref{thm:parrank}), balanced-ternary subset convolution collapses $L = 3^m$ shifted leaves into a duplication-closed basis of rank $R = 2^m = L^{\log_3 2}$ (Theorem~\ref{thm:bt_riemann}) for unit-weight elliptic-curve level-$2$ theta functions and untwisted quadratic-phase CDH. We further prove a linear-phase $m = 13$ closure of rank $L^{(4/3)\log_3 2}$ (Proposition~\ref{prop:triplet}), an arbitrary-weight interval closure of size at most $3 L^{1/(2-\log_3 2)}$ (Theorem~\ref{thm:arbitrary_closure}), sharpness $R_{\min}(\Psi) \ge 2^d$ on $\{-1,0,1\}^d$ (Proposition~\ref{prop:sharp}), a characteristic-free lower bound $R \ge L^{227/414}$ via~\cite{Du26} (Theorem~\ref{thm:lower_bound}), and a column-sum obstruction for higher-degree orthogonal isogenies (Theorem~\ref{thm:colsum}).
+
+\item \emph{Cyclotomic-CRT target-group evaluation and pairing pincer (Section~\ref{sec:arch}).}
+Reducing polynomial powers modulo a minimal cyclotomic polynomial $F(X)$ avoids $k\log p$ height inflation, while Galois-paired $\Z[\zeta_{q-1}]$ characters (saving the Euler factor $\mathcal{C} = \prod_\ell(1+(\ell-1)^{-2})$, Theorem~\ref{thm:euler}) and square-root-free shifted Riemann duplication on a genus-$2d$ positive lift (Proposition~\ref{prop:riemann_dup}, Algorithm~1) solve Subgroup-CDH in time $\Lsub{r}{1/2}{0}\cdot\poly(\log q)$ without fast matrix multiplication (Theorem~\ref{thm:engine2}), yielding Subgroup-DLP via~\cite{BotrelCDH26} (Corollary~\ref{cor:subdlp}). Across $27$ standardized pairing curves (Table~\ref{tab:atlas27}), target-group evaluation beats Cold STNFS on $12$ curves and Pollard's $\rho$ on $11$ of them, complementing $\Omega(r^{1/3})$-memory orbit batching~\cite{BotrelOrbitBatch26}.
+
+\item \emph{Precision conservation and lifting obstructions (Section~\ref{sec:barriers}).}
+A precision--query conservation law for single-character cyclotomic embeddings (Theorem~\ref{thm:conservation}) and identical vanishing of the imaginary Schur complement for genus-$2a$ symplectic absorbing matrices (Theorem~\ref{thm:schur}) seal seven candidate CRT lifts at the quartic character exponent and separate algebraic-group inputs from periodic Siegel oracles (Theorem~\ref{thm:world}).
+\end{enumerate}
+
+\subsection{Related Work}
+
+Ambient finite-field DLP solvers~\cite{Coppersmith93,Gordon93,Schirokauer93,KimBarbulescu16,BarbulescuDuquesne19,Guillevic20,ElHousniGuillevic22,Hexagon03004} depend subexponentially on $q = p^k$, while auxiliary-input algorithms~\cite{Cheon06} require static Diffie--Hellman powers alongside divisors of $r \pm 1$. For plain DLP in pairing target groups and multiplicative subgroups, rational-series orbit batching~\cite{BotrelOrbitBatch26} achieves unconditional $\tO(r^{1/3})$ time when $r - 1$ has a divisor $d \approx r^{1/3}$ divisible by $\ord_r(p)$, but requires $\Theta(r^{1/3})$ memory; our algorithms remove both the divisor requirement on $r - 1$ and the exponential storage wall, achieving asymptotically smaller $L_r[1/2]$ time in $r^{o(1)}$ space.
+
+On elliptic curves, Akshima et al.~\cite{Akshima26} gave a $2^{O((\log p)/(\log\log p)^{1/4})}$ bit-level tensor-contraction algorithm, followed by $\Lsub{p}{1/2}{c}$ four-square theta algorithms over $\C$~\cite{Zhang26,Kiltz26,Wu26,Khandaker26} and pure-characteristic formal theta doubling by Bulgaru~\cite{Bulgaru26b}. None of our theorems rely on~\cite{Zhang26,Kiltz26,Wu26}. We credit Bulgaru~\cite{Bulgaru26b} for introducing pure-characteristic formal theta doubling on elliptic curves and advance that algebraic framework along four directions: sublinear $L^{\log_3 2}$ balanced-ternary leaf sharing with universal $L^{227/414}$ lower bounds, unaveraged zero-dilation modular kernels with unit prime-to-$Y$ Sturm denominators, multivariate $\mu_r^{dt}$ tower deformation for unconditional Subgroup-CDH in $\F_q^\times$, and live multiscale $t=2,3$ solves. Uniform $L_r[1/3]$ reductions from DLP to CDH are established in the companion work~\cite{BotrelCDH26}, complementing non-uniform advice reductions~\cite{Zhou26,Rito26}.
+
+\paragraph{Notation.}
+For $x > e$, $a \in [0,1]$, and $c \ge 0$, we write
+\[
+  \Lsub{x}{a}{c} = \exp\bigl((c + o(1))(\ln x)^a (\ln\ln x)^{1-a}\bigr),
+\]
+so that $\Lsub{r}{1/2}{0} = \exp(o(\sqrt{\ln r\,\ln\ln r}))$. We write $\tO(f)$ for $O(f\cdot\poly(\log(3 + f)))$, $e(t) = e^{2\pi i t}$, $e_r(t) = e^{2\pi i t/r}$, $\HH_g = \{\Omega \in \C^{g\times g} : \Omega^\top = \Omega,\; \operatorname{Im}\Omega \succ 0\}$ for the Siegel upper half-space of genus $g$, and $n^{(Y')}$ for the prime-to-$Y$ part of a positive integer $n$.
+
+\section{Quadratic Gauss-Sum Extraction}
+\label{sec:gauss}
+
+To extract $g^{ab}$ from $(g, g^a, g^b)$ inside $\mu_r \subset \F_q^\times$ ($r$ an odd prime dividing $q - 1$), observe first that the polarization identity
+\[
+  g^{ab} = \Bigl(g^{(a+b)^2} \bigl(g^{a^2} g^{b^2}\bigr)^{-1}\Bigr)^{(r+1)/2}
+\]
+reduces Subgroup-CDH deterministically to three evaluations of the Square Diffie--Hellman map $(g, g^s) \mapsto g^{s^2}$. Setting $\zeta = g$ and $h = \zeta^s$, we isolate $\zeta^{s^2}$ by summing $\zeta^{v^2} h^{2v}$ across $v \in \Z/r\Z$: completing the square turns the exponent $v^2 + 2vs$ into $(v + s)^2 - s^2$, factoring $\zeta^{-s^2}$ cleanly out of the sum provided every residue class in $\Z/r\Z$ is covered with equal weight.
+
+Formally, for any multiplicity function $\mu : \Z/r\Z \to \F_q$, define the public extraction sum
+\begin{equation}
+\label{eq:stilde}
+  \widetilde{S}_\mu(s) := \sum_{v \in \Z/r\Z} \mu(v)\, \zeta^{v^2} h^{2v}
+  = \zeta^{-s^2} \sum_{v \in \Z/r\Z} \mu(v)\, \zeta^{(v+s)^2}
+  = \zeta^{-s^2} (M\mu)_s \in \F_q,
+\end{equation}
+where $M \in \F_q^{r \times r}$ has entries $M_{s,v} = \zeta^{(v+s)^2}$, and define the quadratic Gauss sums
+\[
+  G_r := \sum_{u \in \Z/r\Z} \zeta^{u^2} \in \F_q, \qquad
+  G_r^{(-)} := \sum_{u \in \Z/r\Z} \zeta^{-u^2} \in \F_q.
+\]
+When $\mu \equiv c_0 \in \F_q^\times$ is constant, $(M\mu)_s = c_0 G_r$ is independent of $s$, so evaluating $\widetilde{S}_\mu(0) = c_0 G_r$ and $\widetilde{S}_\mu(s) = c_0 G_r \zeta^{-s^2}$ recovers $\zeta^{s^2} = \widetilde{S}_\mu(0)\,\widetilde{S}_\mu(s)^{-1}$ whenever $G_r \neq 0$. We prove unconditionally that $G_r$ is always invertible in $\F_q$ and that constant multiplicity modulo $p$ is both necessary and sufficient for uniform extraction.
+
+\begin{theorem}[Gauss--Hankel--Circulant Full Rank and Constant-Cover Necessity]
+\label{thm:gauss}
+Let $\F_q$ be a finite field of characteristic $p$, let $r \mid (q-1)$ be an odd prime, and let $\zeta \in \F_q^\times$ be a primitive $r$-th root of unity. Then:
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item $G_r \cdot G_r^{(-)} = r \neq 0$ in $\F_q$; in particular, $G_r \in \F_q^\times$.
+\item Writing $M = C J$ where $C_{s,v} = \zeta^{(v-s)^2}$ is circulant and $J_{u,v} = \delta_{u,-v}$ is the reversal involution, $C$ is diagonalized over $\F_q$ by the $r$-point discrete Fourier transform $F_{j,u} = \zeta^{ju}$ with nonzero eigenvalues
+\[
+  \Lambda_j = G_r\, \zeta^{-(j/2)^2} \in \F_q^\times \qquad \bigl(j \in \Z/r\Z,\; j/2 := j(r+1)/2 \bmod r\bigr).
+\]
+Consequently $\rk_{\F_q}(M) = \rk_{\F_q}(C) = r$.
+\item For any $\mu : \Z/r\Z \to \F_q$ and $\kappa \in \F_q$, the identity $\widetilde{S}_\mu(s) = \kappa\,\zeta^{-s^2}$ holds for all $s \in \Z/r\Z$ if and only if $\mu(v) = \kappa\, G_r^{-1}$ is constant on $\Z/r\Z$ in $\F_q$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $r$ is odd, $(u,v) \mapsto (a,b) = (u - v, u + v)$ is a bijection on $(\Z/r\Z)^2$ with $u^2 - v^2 = ab$. In $\F_q$,
+\[
+  G_r G_r^{(-)} = \sum_{u,v \in \Z/r\Z} \zeta^{u^2 - v^2}
+  = \sum_{a,b \in \Z/r\Z} \zeta^{ab}
+  = r + \sum_{a \in (\Z/r\Z)^\times} \sum_{b \in \Z/r\Z} (\zeta^a)^b = r,
+\]
+because $\sum_{b \in \Z/r\Z} (\zeta^a)^b = (\zeta^{ar} - 1)/(\zeta^a - 1) = 0$ for every $a \not\equiv 0 \pmod r$. Since $r \mid (q-1)$, we have $\gcd(r, p) = 1$, so $r \neq 0$ in $\F_q$ and $G_r \in \F_q^\times$, proving~(a).
+
+For~(b), $(CJ)_{s,v} = C_{s,-v} = \zeta^{(-v-s)^2} = M_{s,v}$ with $\det J = \pm 1$. Because $r$ is invertible in $\F_q$, the matrix $F$ satisfies $F F^{(-)} = r I_r$ and diagonalizes $C$ with eigenvalues $\Lambda_j = \sum_{u \in \Z/r\Z} \zeta^{u^2 + ju} = \zeta^{-(j/2)^2}\sum_u \zeta^{(u + j/2)^2} = G_r\zeta^{-(j/2)^2} \in \F_q^\times$, giving $\rk_{\F_q}(M) = r$. Part~(c) follows immediately from~\eqref{eq:stilde}: $M\mu = \kappa\mathbf{1}$ has the unique solution $\mu = (\kappa G_r^{-1})\mathbf{1}$ since $M\mathbf{1} = G_r\mathbf{1}$ and $M$ is invertible.
+\end{proof}
+
+\begin{corollary}[Inadequacy of Non-Uniform Covers]
+\label{cor:ballfail}
+No covering of $\Z/r\Z$ with non-constant multiplicity modulo $p$---in particular, no unweighted Euclidean ball and no sparse $\{0,1\}$-packing omitting a coset---can satisfy $\widetilde{S}_\mu(s) = \kappa\,\zeta^{-s^2}$ across all secrets $s \in \Z/r\Z$.
+\end{corollary}
+
+\section{Unaveraged Modular Kernels and Pure-Characteristic Solvers}
+\label{sec:unavg}
+
+To evaluate $\widetilde{S}_1(s)$ purely inside $\F_q$ without complex embeddings or floating-point rounding, we lift $\{0, \dots, r-1\}$ bijectively onto a union of $d$-dimensional boxes and contract box side lengths recursively through a $t$-level tree of modular radial kernels. On a lattice $L$ of even rank $d$ and an odd prime scale $Y \neq p$, classical Diamond averaging sums coset theta series across $(\Z/Y\Z)^\times / \{\pm 1\}$ to descend to $\Gamma_0(Y^2)$; doing so dilates the geometric support radius by $(Y-1)/2$ and introduces an intrinsic denominator $(Y-1)/2$ that can vanish modulo $p$. Working directly on the unaveraged congruence subgroup eliminates both the spatial dilation and every prime-to-$Y$ denominator factor at the Sturm cutoff.
+
+\subsection{Zero-Dilation Congruence Subgroups and Sturm Denominators}
+
+For an odd prime $Y$, define the unaveraged congruence subgroups
+\[
+  G_1^\pm(Y) := \Gamma_0(Y^2) \cap \Gamma_1^\pm(Y)
+  = \left\{ \begin{pmatrix} a & b \\ c & d \end{pmatrix} \in \SL_2(\Z) : Y^2 \mid c,\; a \equiv \pm 1 \pmod Y \right\},
+\]
+and $G_4^\pm(Y) := \Gamma_0(4Y^2) \cap \Gamma_1^\pm(Y)$.
+
+\begin{proposition}[Congruence Subgroup Indices and Sturm Cutoffs]
+\label{prop:indices}
+For every odd prime $Y$,
+\[
+  [\SL_2(\Z) : \Gamma_0(Y^2)] = Y(Y+1),\quad
+  [\SL_2(\Z) : G_1^\pm(Y)] = \frac{Y(Y^2-1)}{2},\quad
+  [\SL_2(\Z) : G_4^\pm(Y)] = 3Y(Y^2-1).
+\]
+Consequently, for even rank $d$, the weight-$d/2$ Sturm bound is $B_{\mathrm{Sturm}}(L, Y) = \lfloor \frac{d}{48}Y(Y^2-1)\rfloor$ on $G_1^\pm(Y)$ (with shell $k = 1$ empty on the rootless Leech lattice $\Lambda_{24}$) and $B_{\mathrm{Sturm}}(\Z^d, Y) = \lfloor \frac{d}{8}Y(Y^2-1)\rfloor$ on $G_4^\pm(Y)$.
+\end{proposition}
+
+\begin{proof}
+Since $[\SL_2(\Z) : \Gamma_0(Y^2)] = Y^2(1 + Y^{-1}) = Y(Y+1)$ and the reduction map $\bigl(\begin{smallmatrix} a & b \\ c & d \end{smallmatrix}\bigr) \mapsto a \bmod Y \in (\Z/Y\Z)^\times / \{\pm 1\}$ surjects onto a group of order $(Y-1)/2$ with kernel $G_1^\pm(Y)$, the index of $G_1^\pm(Y)$ is $Y(Y^2-1)/2$. Intersecting with $\Gamma_0(4)$ ($\gcd(4,Y)=1$, index $6$) gives $3Y(Y^2-1)$. For integer weight $d/2$ on $\Gamma \le \SL_2(\Z)$ ($-I \in \Gamma$), Sturm's bound is $\lfloor \frac{d}{24}[\SL_2(\Z):\Gamma]\rfloor$ (using $q_{\mathrm{mod}} = e(\tau)$ on $G_1^\pm(Y)$ and $\sum_{x \in u + Y\Z^d} q_{\mathrm{mod}}^{\|x\|^2} \in M_{d/2}(G_4^\pm(Y), \chi_{-4}^{d/2})$, yielding $\lfloor \frac{d}{8}Y(Y^2-1)\rfloor$ shells $\|x\|^2 \le B$).
+\end{proof}
+
+For a positive-definite integral lattice $L$ of even rank $d$ and cutoff $B \ge 1$, let $M \in \Z^{|L/YL|\times(B+1)}$ count vectors of norm shell $k \in \{0, \dots, B\}$ in each coset $u + YL$, and let $D_{L,Y}(B)$ be the least positive integer $D$ for which $M w = D\mathbf{1}$ admits an integer solution $w \in \Z^{B+1}$.
+
+\begin{theorem}[Unaveraged Zero-Dilation Sturm Denominator]
+\label{thm:unavg_denom}
+Let $Y$ be an odd prime and $d \ge 2$ an even integer.
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item For any even unimodular lattice $L$ of rank $d$ (where $8 \mid d$) at $B = B_{\mathrm{Sturm}}(L, Y)$ on $G_1^\pm(Y)$, the prime-to-$Y$ denominator satisfies $D_{L,Y}(B)^{(Y')} = 1$.
+\item For $L = \Z^d$ at $B = B_{\mathrm{Sturm}}(\Z^d, Y)$ on $G_4^\pm(Y)$, the odd prime-to-$Y$ denominator satisfies $D_{\Z^d, Y}(B)^{(2Y)'} = 1$, and the same holds for the shifted triangular shells $P_{\mathrm{tri}}(x) = \sum_{i=1}^d x_i(x_i-1)/2$.
+\item Under Diamond averaging on $\Gamma_0(Y^2)$, $(Y - 1)/2 \mid D_{L,Y}^{\mathrm{diam}}(B)^{(Y')}$ for every odd prime $Y \ge 5$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Let $(\Gamma, \chi_\Gamma) = (G_1^\pm(Y), 1)$ of level $N_\Gamma = Y^2$ in~(a) and $(\Gamma, \chi_\Gamma) = (G_4^\pm(Y), \chi_{-4}^{d/2})$ of level $N_\Gamma = 4Y^2$ in~(b). Since $d$ is even, each coset theta series $\theta_{L,u}(\tau) = \sum_{x \in u + YL} q^{\|x\|^2/2}$ (resp.\ $\theta_{\Z^d,u}(2\tau) = \sum_{x \in u + Y\Z^d} q^{\|x\|^2}$) belongs to the integer-weight modular-form module $M_{d/2}(\Gamma, \chi_\Gamma; \Z)$. By Poisson summation under $S = \bigl(\begin{smallmatrix} 0 & -1 \\ 1 & 0 \end{smallmatrix}\bigr)$,
+\[
+  \theta_{L, u}(-1/\tau) = \frac{(\tau/i)^{d/2}}{Y^d\sqrt{\det L}} \sum_{w \in L^*} e\!\left(\frac{\langle u, w\rangle}{Y}\right) q_{Y^2}^{\|w\|^2/2}
+\]
+(with the corresponding $2^{d/2}$ scaling for $\theta_{\Z^d,u}(2\tau)$), whose $w = 0$ constant term is independent of $u$. Thus the rescaled cusp-$0$ constant-term functional $\varphi_0(f) := i^{d/2} Y^d\sqrt{\det L}\, a_0(f|_{d/2} S)$ (multiplied by $2^{d/2}$ in~(b)) satisfies $\varphi_0(\theta_{L,u}) = 1$ for all $u \in L/YL$.
+
+Fix any prime $\ell \nmid N_\Gamma$. By Smith Normal Form over the localization $\Z_{(\ell)}$, solvability of $M w = \mathbf{1}$ over $\Z_{(\ell)}$ is equivalent to the implication $c^\top M \equiv 0 \pmod{\ell^m} \implies c^\top \mathbf{1} \equiv 0 \pmod{\ell^m}$ for all $c \in \Z^{|L/YL|}$ and $m \ge 1$. Given such $c$, set $f = \sum_{u \in L/YL} c_u \theta_{L,u} \in M_{d/2}(\Gamma, \chi_\Gamma; \Z_{(\ell)})$, so $a_k(f) \equiv 0 \pmod{\ell^m}$ for all $0 \le k \le B$. By induction on $j = 1, \dots, m$, reducing $\ell^{-(j-1)} f$ modulo $\ell$ produces a modular form in $M_{d/2}(\Gamma, \chi_\Gamma; \F_\ell)$ vanishing through the Sturm bound $B$ (note that at $k = 0$, $v = 0$ is the unique norm-$0$ vector in $0 + YL$, so $a_0(f) = c_0 \equiv 0 \pmod{\ell^m}$); Sturm's theorem modulo $\ell$ and Katz's $q$-expansion principle over $\Z_{(\ell)}$ force $\ell^{-j} f \in M_{d/2}(\Gamma, \chi_\Gamma; \Z_{(\ell)})$. At $j = m$, $g := \ell^{-m} f \in M_{d/2}(\Gamma, \chi_\Gamma; \Z_{(\ell)})$ has $\Z_{(\ell)}[\zeta_{N_\Gamma}]$-integral Fourier coefficients at every cusp because $\ell \nmid N_\Gamma$, so $\varphi_0(g) = \ell^{-m}\sum_u c_u \in \Q \cap \Z_{(\ell)}[\zeta_{N_\Gamma}] = \Z_{(\ell)}$, giving $c^\top \mathbf{1} \equiv 0 \pmod{\ell^m}$. Since $2x - \mathbf{1}$ maps $\Z^d / Y\Z^d$ bijectively onto itself for odd $Y$ with $P_{\mathrm{tri}}(x) = (\|2x - \mathbf{1}\|^2 - d)/8$, the $\Z^d$ shell kernel transfers directly to $P_{\mathrm{tri}}$, proving~(a) and~(b).
+
+For~(c), Diamond averaging sums $M^{\mathrm{diam}}_{u,k} = \sum_{a=1}^{(Y-1)/2} M^{\mathrm{unavg}}_{au \bmod Y, k}$. Because $a \cdot 0 = 0 \pmod Y$ for every $a$, the zero-coset row satisfies $M^{\mathrm{diam}}_{0,k} = \frac{Y-1}{2} M^{\mathrm{unavg}}_{0,k}$, forcing $\frac{Y-1}{2} \mid (M^{\mathrm{diam}} w)_0 = D$.
+\end{proof}
+
+Because unaveraged kernels omit the dilation loop $a \in \{1,\dots,(Y-1)/2\}$, their Euclidean support radius shrinks from $\Theta(\sqrt{d}\,Y^2)$ to $\Theta(\sqrt{d}\,Y^{3/2})$ even though the Sturm shell count is $\Theta(d Y^3)$. (Choosing the full Sturm bound $B$ rather than a smaller rational-span cutoff is essential: on $\Lambda_{24}^2$ at $Y = 3$, the minimal rational cutoff $21$ incurs a prime factor $7$ that disappears at the Sturm bound.)
+
+\subsection{Multiscale Carry Contraction and Pure-Characteristic Subgroup-CDH}
+
+We now combine Theorem~\ref{thm:unavg_denom} with formal parity-coset theta doubling over truncated polynomial rings and a multivariate root-of-unity deformation of the auxiliary theta tower to obtain a self-contained, unconditional Subgroup-CDH solver over $\F_q$.
+
+\begin{theorem}[Unconditional Pure-$\F_q$ Subgroup-CDH]
+\label{thm:engine1}
+Let $\F_q$ be a finite field of odd characteristic $p$ and let $r \mid (q-1)$ be an odd prime. There is an unconditional Las Vegas algorithm solving Subgroup-CDH in $\mu_r \subset \F_q^\times$ using only $\F_q$-arithmetic in expected bit complexity
+\[
+  \Lsub{r}{1/2}{c_1}\cdot\tO(\log q), \qquad
+  c_1 = 2\sqrt{\frac{91}{5}\left(\frac{\ln 6}{2\ln(5/3)} + \frac{1}{4}\right)},
+\]
+and $\Lsub{r}{1/2}{O(1)}\cdot\poly(\log q)$ working space. In particular, this algorithm asymptotically dominates every ambient $\Lsub{q}{1/3}{O(1)}$ algorithm (including NFS, STNFS, and~\cite{Hexagon03004}) whenever
+\[
+  \ln q \gg \frac{(\ln r)^{3/2}}{\sqrt{\ln\ln r}}.
+\]
+\end{theorem}
+
+\begin{proof}
+Set $X = \ln r$, pick an even dimension $d = 2\bigl\lceil \frac{\gamma}{2}\sqrt{X/\ln X}\bigr\rceil$ (with $\gamma > 0$ fixed below), and set $B_0 = \lceil r^{1/d}\rceil$ and $L_0 = \log_2 B_0 = \frac{X}{d\ln 2} + O(1)$. The algorithm proceeds in four steps.
+
+\emph{Step 1: Exact digit-prefix box partition.}
+Expanding $r = \sum_{i=0}^{d-1} r_i B_0^i$ in base $B_0$ partitions $\{0, \dots, r-1\}$ into at most $d$ disjoint boxes $\mathcal{B}_m = \prod_{i=0}^{m-1}[0, B_0) \times [0, r_m) \times \prod_{i=m+1}^{d-1}\{r_i\}$ ($r_m > 0$), so $x \mapsto \sum_{i=0}^{d-1} x_i B_0^i$ covers $\Z/r\Z$ with exact multiplicity $\mu \equiv 1$. On each box $\mathcal{B} = \prod_{i=1}^d [0, b_i)$ ($1 \le b_i \le B_0$), writing $\mathbf{1}_{[0, b_i)}(x_i) = H_1(x_i + 1) - H_1(x_i + 1 - b_i)$ with $H_1(z) = \mathbf{1}_{z \ge 1}$ on the bounded guard ball $\|x + \mathbf{1}\|^2 \le d B_0^2$ expands $\mathbf{1}_{\mathcal{B}}$ into $2^d$ signed orthant sums weighted by $G_1(z^{(0)}) = \prod_{i=1}^d H_1(z_i^{(0)})$ for $z^{(0)} = x + \mathbf{1} - \beta$ ($\beta_i \in \{0, b_i\}$).
+
+\emph{Step 2: $t$-round zero-dilation carry tree and unimodular rectangle-ideal tilt.}
+Define scales $L_{j+1} = \frac{3}{5} L_j + O(\ln d)$ for $j = 0, \dots, t-1$, stopping at $2^{L_t} \le U := \lceil \sqrt{d}\rceil$ after $t = \bigl(\frac{1}{2\ln(5/3)} + o(1)\bigr)\ln X$ rounds. At round $j$, pick an odd prime $Y_j \neq p$ of size $Y_j = \Theta(2^{\frac{2}{5} L_j})$; by Bertrand's postulate (skipping $p$ if necessary), $Y_j$ and the weight-$d/2$ kernel $w^{(j)} \in \F_q^{K_j+1}$ of Theorem~\ref{thm:unavg_denom}(b) at $K_j = B_{\mathrm{Sturm}}(\Z^d, Y_j) = \Theta(d\,2^{\frac{6}{5} L_j})$ are computed deterministically by Gaussian elimination in $\poly(d, Y_j, \log q) = 2^{O(L_0)}\poly(\log q)$ bit operations. Inserting $\sum_{y \in \Z^d}\sum_{k=0}^{K_j} w^{(j)}_k \mathbf{1}_{\{\|z^{(j)} - Y_j y\|^2 = k\}} \equiv 1$ and expanding
+\[
+  G_1(z^{(j)}) = \prod_{i=1}^d \bigl(H_1(y_i) + (H_1(z_i^{(j)}) - H_1(y_i))\bigr)
+\]
+produces $3^d$ subset branches $(S_j, T_j)$ ($T_j \subseteq S_j \subseteq \{1,\dots,d\}$) per round. Whenever $H_1(z_i) \neq H_1(y_i)$, $z_i$ and $y_i$ lie on opposite sides of $1/2$, so $|z_i| \le |z_i - Y_j y_i|$ and $Y_j |y_i| \le |z_i - Y_j y_i|$ both hold identically; hence on $\|z^{(j)} - Y_j y\|^2 \le K_j$, carry coordinates satisfy $\sum_{i \in S_j} (z_i^{(j)})^2 \le K_j$ and $\sum_{i \in S_j} y_i^2 \le \lfloor K_j / Y_j^2\rfloor = \Theta(d\,2^{\frac{2}{5} L_j})$, while surviving coordinates contract to $\le 2^{L_j}/Y_j + \sqrt{K_j}/Y_j \le 2^{L_{j+1}}$. At round $t$, splitting $z^{(t)} = v^* \in \{1,\dots,U\}^d$ adds $U^d = \exp((\frac{1}{4}+o(1))d\ln X)$ terminal branches.
+
+Under the unimodular change of variables $w_i^{(j)} = z_i^{(j)} - Y_j y_i^{(j+1)}$ ($i \notin T_j$) and $w_i^{(j)} = y_i^{(j+1)}$ ($i \in T_j$) in dimension $d_{\mathrm{tot}} = d t$, backward substitution expresses $z^{(j)}(w)$ affinely in $w$ with super-increasing weights. Adding diagonal multiples of the active shells $\sum_{i \notin T_j}(w_i^{(j)})^2 \le K_j$ and frozen shells $\sum_{i \in T_j}(w_i^{(j)})^2 \le \lfloor K_j/Y_j^2\rfloor$ to the carry forms $Q_{2,j}(w) = \sum_{i \in S_j}(z_i^{(j)}(w))^2$, aligned cross forms $\sum_{i \in T_j}(z_i^{(j)}(w) - Y_j w_i^{(j)})^2 + Y_j Q_{2,j}(w)$, and top guard $\|z^{(0)}(w)+\beta-\mathbf{1}\|^2 \le d B_0^2$ produces $M = 4t + 1$ strictly diagonally dominant forms of degrees bounded by $\Theta(d\,2^{\alpha_{m} L_j})$ with exponents $\frac{6}{5}, \frac{2}{5}, \frac{11}{5}, \frac{13}{5}$ per round $j$ plus $\frac{11}{5} L_0$ for the top guard. Since $\sum_{j \ge 0}(3/5)^j = 5/2$, Kronecker substitution packs the truncated polynomial ring $\F_q[y_1,\dots,y_M]/(y_1^{D_1+1},\dots,y_M^{D_M+1})$ into degree
+\[
+  D_{\mathrm{Kron}} = \prod_{m=1}^{4t+1} (2 D_m + 1)
+  = 2^{\bigl((\frac{6}{5}+\frac{2}{5}+\frac{11}{5}+\frac{13}{5})\frac{5}{2} + \frac{11}{5}\bigr)L_0 + o(L_0)}
+  = 2^{\frac{91}{5} L_0 + o(L_0)} = \exp\!\left(\Bigl(\frac{91}{5} + o(1)\Bigr)\frac{X}{d}\right).
+\]
+
+\emph{Step 3: Shared-$Q_0$ formal doubling and multivariate $\Lambda$-deformation.}
+On each branch, shifted triangular-norm series $P_a^{(\ell)}(y)$ ($a \in \{0,1\}^{d_{\mathrm{tot}}}$) have a unique parity-coset minimizer in $\{0,1\}^{d_{\mathrm{tot}}}$ with invertible constant term $\zeta^{\cdots} \in \F_q^\times$, so formal Newton square root succeeds unconditionally from $(P_a^{(\ell)}(y))^2 = 2^{-d_{\mathrm{tot}}}\bigl(H(H P^{(\ell+1)}(y^2) \odot H Q_0^{(\ell+1)}(y))\bigr)_a$. For the unshifted auxiliary tower $H_b^{(j)} = Q_{0,b}^{(j)}$ ($0 \le j \le J = O(L_0)$), whose leading term on coset $b \in \{0,1\}^{d_{\mathrm{tot}}}$ sums $2^{|b|}$ roots of unity over $v \in \{\pm 1\}^{|b|} \times \{0\}^{d_{\mathrm{tot}}-|b|}$, we sample $\Lambda = (\lambda_1, \dots, \lambda_{d_{\mathrm{tot}}})$ uniformly from $\mu_r^{d_{\mathrm{tot}}}$ and form the deformed triangular table $G_{b,k}^{(j)}(y; \Lambda)$ ($0 \le k \le j \le J$) weighted by $\prod_{u=1}^{d_{\mathrm{tot}}} \lambda_u^{2^k w_u}$. Because $r$ is odd, $u \mapsto u^{2^k}$ is an automorphism of $\mu_r$ and distinct sign vectors $v \in \{\pm 1\}^{|b|}$ determine distinct monomials $\prod_u (\lambda_u^{2^k})^{v_u}$ with nonzero coefficients in $\F_q^\times$. Clearing negative powers turns each leading coefficient into a nonzero polynomial of degree at most $2 d_{\mathrm{tot}}$ in $\Lambda^{2^k}$, which vanishes with probability at most $2 d_{\mathrm{tot}} / r$ by Schwartz--Zippel over $\mu_r \subset \F_q$. A union bound over all $\frac{(J+1)(J+2)}{2} 2^{d_{\mathrm{tot}}}$ entries gives failure probability $O(J^2 d_{\mathrm{tot}} 2^{d_{\mathrm{tot}}} / r) = r^{-1+o(1)} < 1/4$ (re-sampling $\Lambda$ if any leading term vanishes). Lifting $G_{b,k}^{(j)}$ via $G_{b,k}^{(j)}(y)^2 = \sum_c G_{b\oplus c, k+1}^{(j+1)}(y^2)\,H_c^{(j+1)}(y^2)$ and dividing $H_b^{(j)}(y)\,G_{b,0}^{(j)}(y) = \sum_c G_{b\oplus c, 0}^{(j+1)}(y^2)\,G_{c,0}^{(j+1)}(y^2)$ recovers $Q_0^{(j)}$ once per quadratic weight tuple and shares $\widehat{Q}_0^{(j+1)}$ across leaf shifts.
+
+\emph{Step 4: Complexity balance.}
+Stopping the $J = O(L_0)$ halvings when active block cutoffs reach $O(d)$ keeps base-case lattice enumeration subdominant to top-level polynomial arithmetic. Multiplying $O(d \cdot 2^d \cdot 3^{dt} \cdot U^d) = \exp\bigl((\frac{\ln 3}{2\ln(5/3)} + \frac{1}{4} + o(1))d\ln X\bigr)$ branches by $O(J^2 d_{\mathrm{tot}} 2^{dt} D_{\mathrm{Kron}}\log D_{\mathrm{Kron}})$ operations in $\F_q$ per branch yields exponent
+\[
+  \left(\frac{\ln 6}{2\ln(5/3)} + \frac{1}{4} + o(1)\right) d\ln X + \left(\frac{91}{5} + o(1)\right)\frac{X}{d}.
+\]
+Optimizing at $\gamma = \sqrt{\frac{91}{5}\big/\bigl(\frac{\ln 6}{2\ln(5/3)} + \frac{1}{4}\bigr)}$ gives $\Lsub{r}{1/2}{c_1}\cdot\tO(\log q)$ bit operations for three Square-DH evaluations (Theorem~\ref{thm:gauss}). Comparing $(\ln q)^{1/3}(\ln\ln q)^{2/3}$ against $(\ln r)^{1/2}(\ln\ln r)^{1/2}$ yields dominance over $\Lsub{q}{1/3}{O(1)}$ whenever $\ln q \gg (\ln r)^{3/2}/\sqrt{\ln\ln r}$.
+\end{proof}
+
+\begin{remark}[Boundary Geometry and the Quadrant-Rank Wall]
+Replacing a cube face by a Euclidean ball at a single carry round saves $\frac{1}{2}\ln d + \Theta(1)$ in logarithmic boundary size by a radial Chernoff estimate, though non-radial corner spill prevents direct coordinatewise cancellation across multiple rounds. Conversely, restricting a quadratic-phase sum directly to the positive quadrant $V = \{0, \dots, H\}^d$ to avoid the $2^d$ orthant split cannot compress bilinear doubling rank: by Theorem~\ref{thm:parrank} below, the parallelogram separation matrix on $\{0, \dots, H\}^d$ has exact rank $(H + 1)^d$ over $\F_q$.
+\end{remark}
+
+\section{Balanced-Ternary Formal Theta Leaf Sharing}
+\label{sec:bt}
+
+In multiscale formal doubling, evaluating a shifted leaf combination $\Psi = \sum_{v \in V} \omega_v e_v \in \F[\Z^d]$ ($L = |V|$) independently across all $L$ shifts requires $\Omega(L)$ recursive towers. A natural linear-algebraic attempt is to factor a single duplication step $D(\Psi)$ into a low-rank tensor sum. We show first that one-step linear separation rank is always at least $L$, and then exploit the quadratic nature of multi-step doubling to construct a duplication-closed balanced-ternary basis of sublinear rank $R = L^{\log_3 2}$.
+
+\subsection{One-Step Parallelogram Separation Rank}
+
+Over any field $\F$, define the formal duplication map $D : \F[\Z^d] \to \F[\Z^d] \otimes \F[\Z^d]$ by
+\begin{equation}
+\label{eq:dup_op}
+  D(f) := \sum_{\substack{u, v \in \Z^d \\ u \equiv v \pmod{2\Z^d}}} f_u f_v \, e_{(u+v)/2} \otimes e_{(u-v)/2}.
+\end{equation}
+For $\Psi = \sum_{v \in V} \omega_v e_v$ with finite support $V \subset \Z^d$ ($L = |V|$) and $\omega_v \in \F^\times$, define the parallelogram separation matrix $M_\Psi$ indexed by $r \in V + V$ and $t \in V - V$ with entries $(M_\Psi)_{r,t} = \omega_{(r+t)/2}\omega_{(r-t)/2}$ when $r \equiv t \pmod{2\Z^d}$ and $(r \pm t)/2 \in V$, and $0$ otherwise.
+
+\begin{theorem}[One-Step Parallelogram Separation Rank]
+\label{thm:parrank}
+Over any field $\F$ of characteristic $\neq 2$, every finite $V \subset \Z^d$ of size $L = |V|$ and arbitrary nonzero weights $\omega_v \in \F^\times$ satisfy
+\[
+  L \;\le\; \rk_{\F}(M_\Psi) \;\le\; \frac{|V - V| + 1}{2}.
+\]
+Equality $\rk_{\F}(M_\Psi) = L$ holds on every $1$-dimensional arithmetic progression and (for separable weights) every $d$-dimensional box; strict inflation $\rk_{\F}(M_\Psi) > L$ occurs on $2$-dimensional Euclidean balls; and Sidon sets attain $\rk_{\F}(M_\Psi) = 1 + \binom{L}{2}$.
+\end{theorem}
+
+\begin{proof}
+Under a translation-invariant total order $\prec$ on $\Z^d$, write $V = \{v_1 \prec \cdots \prec v_L\}$ and consider the $L \times L$ submatrix on rows $r_i = v_i + v_L$ and columns $t_j = v_L - v_j$. Since $(r_i + t_j)/2 = v_L + (v_i - v_j)/2 \succ v_L = \max V$ whenever $i > j$, all entries below the diagonal vanish, while the diagonal entries $\omega_{v_L}\omega_{v_i} \neq 0$ are nonzero, giving $\rk_{\F}(M_\Psi) \ge L$. Conversely, $t \mapsto -t$ leaves $(M_\Psi)_{r,t}$ invariant, so $(V - V)\setminus\{0\}$ contributes at most $(|V-V|-1)/2$ distinct column pairs plus $t = 0$. Arithmetic progressions have $|V - V| = 2L - 1$ (pinching the rank to $L$, and boxes follow by Kronecker products), whereas Sidon sets have $\binom{L}{2}$ distinct positive differences with disjoint row supports.
+\end{proof}
+
+\subsection{Balanced-Ternary Riemann Subset-Convolution}
+
+Multi-level formal doubling does not require $D(\Psi)$ itself to have rank below $L$; it requires a finite parity-homogeneous basis $B = \{b_1, \dots, b_R\}$ (each $b_i$ supported in a single coset of $2\Z^d$) such that
+\begin{equation}
+\label{eq:basis_closure}
+  \Psi \in W := \Span_\F(B) \qquad\text{and}\qquad D(b) \in W \otimes W \quad \text{for all } b \in B.
+\end{equation}
+
+\begin{theorem}[Balanced-Ternary Riemann Subset-Convolution]
+\label{thm:bt_riemann}
+Let $\operatorname{char}(\F) \neq 2$, let $m \ge 1$, and consider the centered balanced-ternary interval $I_m = \{-\frac{3^m-1}{2}, \dots, \frac{3^m-1}{2}\}$ of size $L = 3^m$, parametrized by $v(\varepsilon) = \sum_{j=0}^{m-1} \varepsilon_j 3^j$ ($\varepsilon \in \{-1,0,1\}^m$). For each $S \subseteq \{0, \dots, m-1\}$, set
+\[
+  \mathcal{C}_S := \prod_{j \in S} (e_{3^j} + e_{-3^j}) = \sum_{\delta \in \{\pm 1\}^{|S|}} e_{\sum_{j \in S} \delta_j 3^j} \in \F[\Z].
+\]
+Then $B_{\mathrm{BT}} = \{\mathcal{C}_S : S \subseteq \{0,\dots,m-1\}\}$ is a parity-homogeneous duplication-closed basis of rank
+\[
+  R = 2^m = L^{\log_3 2}
+\]
+satisfying the exact subset-convolution law
+\begin{equation}
+\label{eq:bt_sconv}
+  D(\mathcal{C}_S) = \sum_{A \sqcup B = S} \mathcal{C}_A \otimes \mathcal{C}_B,
+\end{equation}
+and containing the unit-weight interval sum $\Psi_{\mathbf{1}} = \sum_{v \in I_m} e_v = \sum_{S \subseteq \{0,\dots,m-1\}} \mathcal{C}_S$.
+\end{theorem}
+
+\begin{proof}
+Since every $3^j$ is odd, every term of $\mathcal{C}_S$ has parity $|S| \bmod 2$. For a single factor, $D(e_{3^j} + e_{-3^j}) = (e_{3^j} + e_{-3^j})\otimes e_0 + e_0 \otimes (e_{3^j} + e_{-3^j})$. Because $(\delta_j \pm \delta'_j)/2 \in \{-1,0,1\}$ is carry-free across distinct ternary digits (for $\delta_j, \delta'_j \in \{\pm 1\}$, one of $(\delta_j \pm \delta'_j)/2$ lies in $\{\pm 1\}$ and the other vanishes), $D$ distributes multiplicatively over $j \in S$, yielding~\eqref{eq:bt_sconv}. Summing over all $S$ expands $\prod_{j=0}^{m-1}(e_0 + e_{3^j} + e_{-3^j}) = \Psi_{\mathbf{1}}$, and ranked M\"obius subset convolution evaluates~\eqref{eq:bt_sconv} across all $2^m$ subsets in $O(m^2 2^m)$ polynomial operations per level.
+\end{proof}
+
+\begin{remark}[Elliptic-Curve Level-$2$ Theta Coordinates versus Quadratic-Phase CDH]
+On an elliptic curve $E/\F_p$ in level-$2$ Mumford theta coordinates, Riemann's alternating $2$-isogeny doubling law acts on translates $w z + v\Delta$ with \emph{unit weights $1$}, so Theorem~\ref{thm:bt_riemann} collapses $L = 3^m$ leaves to $2^m = L^{\log_3 2}$ directly (for instance reducing a two-round degree-$3$ cover from $N^{9/16}$ to $N^{(9/16)\log_3 2} \ll N^{1/2}$). For quadratic phases $\zeta^{\alpha(z+v)^2} = \zeta^{\alpha z^2}\zeta^{\alpha v^2}\zeta^{2\alpha v z}$ in Subgroup-CDH, choosing the untwisted leaf weight $\omega_v = \zeta^{-\alpha v^2}$ cancels $\zeta^{\alpha v^2}$ and restores the cosine product $\prod_{j \in S}(\zeta^{2\alpha 3^j z} + \zeta^{-2\alpha 3^j z})$ of rank $2^m = L^{\log_3 2}$.
+\end{remark}
+
+\subsection{Phase-Weighted and Arbitrary-Weight Closures}
+
+When leaf weights carry an untwisted linear phase $z^v$ or completely arbitrary coefficients $\omega_v$, parity-coset symmetry is broken, yet sublinear duplication-closed bases still exist.
+
+\begin{proposition}[Fixed-Block Linear-Phase Triplet Closure]
+\label{prop:triplet}
+Let $\operatorname{char}(\F) \neq 2$ and $z \in \F^\times$. For any integer $m \ge 1$, the $(m + 3)$-dimensional subspace $W_m \subset \F[\{-m,\dots,m\}]$ spanned by $e_0$, $c_k = e_k + e_{-k}$ ($1 \le k \le m$), and the two parity-homogeneous antisymmetric vectors
+\[
+  g_\epsilon := \sum_{\substack{1 \le k \le m \\ k \equiv \epsilon \pmod 2}} (z^k - z^{-k})(e_k - e_{-k}) \qquad (\epsilon \in \{0, 1\})
+\]
+is duplication-closed and contains $\Psi_m(z) = \sum_{v=-m}^m z^v e_v$. The ratio $\ln(m+3)/\ln(2m+1)$ attains its unique integer minimum at $m = 13$ ($27$ leaves collapsed to rank $16$), yielding a multi-block tensor-power basis of rank
+\[
+  R = L^{\log_{27} 16} = L^{\frac{4}{3}\log_3 2}.
+\]
+\end{proposition}
+
+\begin{proof}
+Clearly $D(e_0) = e_0 \otimes e_0$ and $D(c_k) = c_k \otimes e_0 + e_0 \otimes c_k \in W_m \otimes W_m$. Because $(g_\epsilon)_{-u} = -(g_\epsilon)_u$ and $g_\epsilon$ is supported in a single coset of $2\Z$, the coefficient $(g_\epsilon)_{a+b}(g_\epsilon)_{a-b}$ of $e_a \otimes e_b$ in $D(g_\epsilon)$ is invariant under both $a \mapsto -a$ and $b \mapsto -b$ and vanishes for $\max(|a|,|b|) > m$; thus $D(g_\epsilon) \in \Span\{e_0, c_1, \dots, c_m\}^{\otimes 2} \subset W_m \otimes W_m$. Moreover, $\Psi_m(z) = e_0 + \sum_{k=1}^m \frac{z^k + z^{-k}}{2} c_k + \frac{1}{2}(g_0 + g_1) \in W_m$. Factoring a centered base-$(2m+1)$ interval of length $L = (2m+1)^n$ as the convolution of $n$ odd-step dilated copies gives rank $(m+3)^n = L^{\ln(m+3)/\ln(2m+1)}$; direct inspection for $1 \le m \le 14$ and positivity of $\frac{d}{dm}[\ln(m+3)/\ln(2m+1)]$ for $m \ge 14$ establish the unique integer minimum at $m = 13$.
+\end{proof}
+
+\begin{theorem}[Growing-Block Arbitrary-Weight Closure]
+\label{thm:arbitrary_closure}
+Let $\operatorname{char}(\F) \neq 2$, and let $\Psi = \sum_{v=-H}^H \omega_v e_v \in \F[\Z]$ be \emph{any} vector supported on a centered interval of odd length $L = 2H + 1$. There exists a parity-homogeneous duplication-closed basis $\mathcal{B}$ satisfying~\eqref{eq:basis_closure} with
+\[
+  |\mathcal{B}| \;\le\; 3\, L^{\frac{1}{2 - \log_3 2}}.
+\]
+\end{theorem}
+
+\begin{proof}
+For parity-homogeneous $f, g \in \F[\Z]$, their convolution $f * g$ is parity-homogeneous and obeys $D(f * g) = D(f) * D(g)$ under $(a \otimes b)*(c \otimes d) = (a*c)\otimes(b*d)$. Set $k = \lfloor \ln L / \ln(9/2)\rfloor \ge 0$, $m = \lceil (L/3^k - 1)/2\rceil \ge 0$, and $M = 2m + 1$ (for $k = 0$, $L \in \{1, 3\}$ and $\mathcal{B} = \{e_{-H}, \dots, e_H\}$ has size $L \le 3 L^{1/(2-\log_3 2)}$; henceforth $k \ge 1$). Pad $\Psi$ by zeros to $[-(3^k M - 1)/2, (3^k M - 1)/2]$, writing each index uniquely as $u + M\sum_{j=0}^{k-1}\varepsilon_j 3^j$ with $u \in \{-m,\dots,m\}$ and $\varepsilon \in \{-1,0,1\}^k$. For disjoint $A, C \subseteq \{0,\dots,k-1\}$, set
+\[
+  \chi_{A, C} := \prod_{j \in A}(e_{M\cdot 3^j} + e_{-M\cdot 3^j}) * \prod_{j \in C}(e_{M\cdot 3^j} - e_{-M\cdot 3^j}).
+\]
+The $3^k$ elements $\chi_{A,C}$ span the outer ternary shifts, expanding $\Psi = \sum_{A \cap C = \emptyset}\bigl(\sum_{u=-m}^m \gamma_{A,C,u} e_u\bigr) * \chi_{A,C}$, and multiplicativity gives $D(\chi_{A,C}) = \sum_{S_1 \sqcup S_2 = A \cup C}(-1)^{|S_2 \cap C|}\chi_{S_1,\emptyset}\otimes\chi_{S_2,\emptyset}$. Hence the core subspace $U_{k,m} = \Span\{e_u * \chi_{S,\emptyset} : |u| \le m,\, S \subseteq \{0,\dots,k-1\}\}$ of dimension $2^k(2m+1)$ satisfies $D(U_{k,m}) \subseteq U_{k,m}\otimes U_{k,m}$, and each parity slice $g_{A,C,\epsilon} = \bigl(\sum_{u \equiv \epsilon \pmod 2} \gamma_{A,C,u} e_u\bigr) * \chi_{A,C}$ ($C \neq \emptyset$, $\epsilon \in \{0,1\}$) also satisfies $D(g_{A,C,\epsilon}) \in U_{k,m}\otimes U_{k,m}$. Adjoining the nonzero $g_{A,C,\epsilon}$ to the basis of $U_{k,m}$ gives $|\mathcal{B}| \le 2^k(2m+1) + 2(3^k - 2^k) = 2^k(2m - 1) + 2\cdot 3^k$. Since $L$ and $3^k$ are odd with $L > 3^k$, $\Delta = (L - 3^k)/2 \ge 1$ is an integer, so $m = \lceil \Delta / 3^k\rceil \le (\Delta + 3^k - 1)/3^k$ and $2m - 1 \le (L - 2)/3^k < L/3^k$. Writing $x = L / (9/2)^k \in [1, 9/2)$ and $\beta = \frac{\ln 3}{\ln(9/2)} = \frac{1}{2-\log_3 2}$ yields
+\[
+  |\mathcal{B}| \;<\; (2/3)^k L + 2\cdot 3^k \;=\; 3^k(x + 2) \;=\; \frac{x + 2}{x^\beta}\, L^\beta \;\le\; 3\, L^\beta,
+\]
+because $\frac{d}{dx}[(x+2)x^{-\beta}] = x^{-\beta-1}((1-\beta)x - 2\beta) < 0$ on $[1, 9/2]$ (as $\frac{2\beta}{1-\beta} = \frac{2\ln 3}{\ln(3/2)} > \frac{9}{2}$), attaining its maximum $3$ at $x = 1$.
+\end{proof}
+
+\subsection{Sharpness, Universal Lower Bound, and Higher-Degree Obstructions}
+
+For any $\Psi \in \F[\Z^d]$, let $R_{\min}(\Psi)$ denote the minimum cardinality $|B|$ of a parity-homogeneous duplication-closed basis $B$ whose span contains $\Psi$.
+
+\begin{proposition}[Parity-Coset Sharpness on $\{-1,0,1\}^d$]
+\label{prop:sharp}
+Over any field $\F$, every $\Psi \in \F[\Z^d]$ with $\supp(\Psi) = \{-1,0,1\}^d$ satisfies $R_{\min}(\Psi) \ge 2^d$. Equality $R_{\min}(\Psi) = 2^d$ holds if and only if $\Psi$ is constant on each parity coset of $2\Z^d$ in $\{-1,0,1\}^d$; in particular, the unit-weight sum $\Psi_{\mathbf{1}} = \sum_{x \in \{-1,0,1\}^d} e_x$ attains $R_{\min}(\Psi_{\mathbf{1}}) = 2^d$ via $\prod_{j=1}^d ((e_{\delta_j} + e_{-\delta_j}) + e_0)$, where $\delta_j$ is the $j$-th standard basis vector of $\Z^d$. More generally, if $S = \supp(\Psi) \subseteq \{-1,0,1\}^d$ is closed under zeroing coordinates, then $|S| \le R_{\min}(\Psi)^{\log_2 3}$.
+\end{proposition}
+
+\begin{proof}
+Since each $b \in B$ lies in one coset of $2\Z^d$ and $\{-1,0,1\}^d$ meets all $2^d$ cosets, $|B| \ge 2^d$. When $|B| = 2^d$, each coset $\eta \in \{0,1\}^d$ contains a unique basis vector $b_\eta$ with $\supp(b_\eta) = \{-1,0,1\}^d \cap (\eta + 2\Z^d)$ (so $b_0 \propto e_0$). The $\otimes e_0$ slice of $D(b_\eta) \in W \otimes W$ equals $\sum_{x \in \supp(b_\eta)} (b_\eta)_x^2 e_x$ and must be a scalar multiple of $b_\eta$, forcing $b_\eta$ (and hence $\Psi$) to be constant on coset $\eta$. For downward-closed $S \subseteq \{-1,0,1\}^d$, $P = \{x \bmod 2 : x \in S\} \subseteq \{0,1\}^d$ is downward-closed with $|B| \ge |P|$ and $|S| \le \sum_{\eta \in P} 2^{|\eta|} \le |P|^{\log_2 3}$ by induction on $d$, using concavity of $(1+x)^{\log_2 3} - 1 - 2x^{\log_2 3} \ge 0$ on $[0, 1]$.
+\end{proof}
+
+\begin{theorem}[Universal Additive-Combinatorics Lower Bound]
+\label{thm:lower_bound}
+Over \emph{any} field $\F$ (including $\operatorname{char}(\F) = 2$), every $\Psi \in \F[\Z^d]$ of support size $L = |\supp(\Psi)|$ satisfies
+\[
+  R_{\min}(\Psi) \;\ge\; L^{227/414}.
+\]
+\end{theorem}
+
+\begin{proof}
+Let $B$ be a parity-homogeneous duplication-closed basis of $W = \Span_\F(B)$ of size $R = |B|$ with $\Psi \in W$. Under lexicographic order $\prec$ on $\Z^d$, $\mathcal{L}(W) = \{\lead(f) : f \in W \setminus \{0\}\}$ has cardinality $\dim_\F W \le R$. For each $b_i \in B$ with $v_i = \lead(b_i)$ and each $u \in \supp(b_i)$, parity homogeneity places $a = (v_i + u)/2$ and $c = (v_i - u)/2$ in $\Z^d$. In the matrix of $D(b_i) \in W \otimes W$, column $c$ has leading row index $a$ and row $a$ has leading column index $c$ (as $a' \succ a \implies a' + c \succ v_i$), so $a, c \in \mathcal{L}(W)$. Along the edge set $E$ of all such pairs $(a, c) \in \mathcal{L}(W)^2$, every sum $a + c = v_i$ lies in $\mathcal{L}(W)$ ($|\mathcal{L}(W) +_E \mathcal{L}(W)| \le R$), while every $u \in \supp(\Psi)$ appears as $a - c$ for some $b_i$ ($|\mathcal{L}(W) -_E \mathcal{L}(W)| \ge L$). Applying Du's asymmetric restricted sum--difference inequality~\cite{Du26} on the torsion-free group $\Z^d$,
+\[
+  L^{227} \;\le\; |\mathcal{L}(W) -_E \mathcal{L}(W)|^{227} \;\le\; |\mathcal{L}(W)|^{156}\,|\mathcal{L}(W)|^{144}\,|\mathcal{L}(W) +_E \mathcal{L}(W)|^{114} \;\le\; R^{414}. \qedhere
+\]
+\end{proof}
+
+\begin{table}[t]
+\centering
+\caption{Parity-homogeneous duplication-closed basis rank $R(L)$ for interval support size $L$.}
+\label{tab:bt_regimes}
+\small
+\setlength{\tabcolsep}{3.6pt}
+\begin{tabular}{@{}llll@{}}
+\toprule
+Weight Regime & Construction & Basis Rank & Status \\
+\midrule
+Universal (any $d$, field, weights) & Sum--diff.\ (Thm.~\ref{thm:lower_bound}) & $R \ge L^{227/414}$ & Unconditional lower \\
+Unit weights ($E^g$) / untwisted CDH & Subset conv.\ (Thm.~\ref{thm:bt_riemann}) & $R = L^{\log_3 2}$ & Sharp on $\{-1,0,1\}^d$ \\
+Arbitrary / raw quadratic interval & Core $U_{k,m}$ (Thm.~\ref{thm:arbitrary_closure}) & $R \le 3\, L^{1/(2-\log_3 2)}$ & Constructive upper \\
+Generic linear phase $z^v$ & Block $m{=}13$ (Prop.~\ref{prop:triplet}) & $R = L^{(4/3)\log_3 2}$ & Fixed-block tensor \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Table~\ref{tab:bt_regimes} summarizes these bounds. One may ask whether replacing $2$-isogeny doubling $M_2 = \bigl(\begin{smallmatrix} 1 & 1 \\ 1 & -1 \end{smallmatrix}\bigr)$ by an orthogonal integer matrix $M \in \Z^{n\times n}$ with $M^\top M = N I_n$ ($N \ge 2$) and its $n$-fold pushforward
+\[
+  \mathcal{Q}_M(f) := \sum_{\substack{u_1,\dots,u_n \in \Z \\ M^\top u \in N\Z^n}} \Biggl(\prod_{i=1}^n f_{u_i}\Biggr) e_{(M^\top u)_1/N} \otimes \cdots \otimes e_{(M^\top u)_n/N}
+\]
+can improve $\log_3 2$. A column-sum invariant rules out common-dilation ternary self-similarity for higher-degree orthogonal isogenies.
+
+\begin{theorem}[Column-Sum Obstruction for Higher-Degree Isogenies]
+\label{thm:colsum}
+If $M \in \Z^{n\times n}$ satisfies $M^\top M = N I_n$ ($N \ge 2$) and $M^\top$ maps the corner shifts $\{\pm 1\}^n$ into a common-dilation ternary set $s\{-1,0,1\}^n$ ($s \ge 1$, as required for $\mathcal{Q}_M$ to preserve single-dilation ternary shifts on $\{\pm a\}^n$ with $N \mid a s$), then: (a)~every column sum $c_j = \sum_{i=1}^n M_{ij}$ lies in $\{0, \pm s\}$ with $N n = k s^2$ ($k = \#\{j : c_j \neq 0\}$), and (b)~$s \mid 2 M_{ij}$ for all $i, j$. In particular, quaternionic $M_3 \in \Z^{4\times 4}$ ($N=3$, column sums $(-3, 1, -1, 1)$), Gaussian $M_5 = \bigl(\begin{smallmatrix} 1 & 2 \\ -2 & 1 \end{smallmatrix}\bigr)$ ($N=5$, column sums $(-1, 3)$), all $M_{a,b} = \bigl(\begin{smallmatrix} a & -b \\ b & a \end{smallmatrix}\bigr)$ with $ab \neq 0$ and $|a| \neq |b|$, and $M_9 = \begin{psmallmatrix} 2 & -1 & 2 \\ 2 & 2 & -1 \\ -1 & 2 & 2 \end{psmallmatrix}$ ($N=9$, column sums $(3, 3, 3)$, failing $3 \mid 2 M_{11}$) are obstructed.
+\end{theorem}
+
+\begin{proof}
+Evaluating $M^\top u$ at $u = \mathbf{1}$ and at single sign flips $u = \mathbf{1} - 2\delta_i \in \{\pm 1\}^n$ requires $c = M^\top\mathbf{1} \in \{0, \pm s\}^n$ (whose squared norm gives $k s^2 = \mathbf{1}^\top M M^\top\mathbf{1} = N n$) and $c_j - 2 M_{ij} \in \{0, \pm s\}$, whence $2 M_{ij} \in s\Z$. For $M_{a,b}$ with $ab \neq 0$, $\{a+b, a-b\} \subseteq \{0, \pm s\}$ forces $|a| = |b|$ (scaled $M_2$).
+\end{proof}
+
+\section{Cyclotomic-CRT Target-Group Evaluation}
+\label{sec:arch}
+
+In pairing target groups $G_T = \mu_r \subset \F_{p^k}^\times$, lifting the quadratic extraction sum to $\Z[X]$ and reconstructing its coefficients modulo small primes $q$ over $\C$ removes the $\Theta(\ln\ln r)$ modular carry depth altogether. Two ideas keep the extension degree $k$ and working space under tight control: reducing polynomial powers modulo a small-coefficient defining polynomial $F(X)$ prevents $k\log p$ height inflation, and pairing Galois-conjugate primitive characters in $\Z[\zeta_{q-1}]$ with square-root-free shifted Riemann duplication evaluates all $3^d$ ternary box shifts in one Siegel theta vector.
+
+\subsection{Reduced Integer Height, Positive Parity Lift, and Shifted Riemann Duplication}
+\label{sec:riemann_dup}
+
+Represent $\F_{p^k} = \F_p[X]/(F(X))$ using a monic minimal cyclotomic (or small-coefficient tower) polynomial $F(X) \in \Z[X]$ of degree $k$, and overload $\widetilde{S}_1(h) := \sum_{v \in \Z/r\Z} g^{v^2} h^{2v} = G_r g^{-s^2}$ for $h = g^s \in G_T$. Given $(g, h) \in G_T^2$ and a $d$-dimensional parallelepiped $P(B) \subset \Z^d$ of side $B_0 = 3 B_1 \approx r^{1/d}$ covering $\Z/r\Z$ with multiplicity $\mu \equiv 1$, we partition each centered coordinate as $x = 3 u + t'$ with $u \in [-B_1/2, B_1/2)^d$ and $t' \in \{-1, 0, 1\}^d$. Precomputing the subgroup bases for $3u$ and $t'$ in $\F_{p^k}$, lifting them to $\Z[X]/(F(X))$ with coefficients in $(-p/2, p/2]$, and reducing products modulo $F(X)$ (without reducing modulo $p$) yields a degree-$(k-1)$ integer polynomial $S_{\Z[X]}(h) \in \Z[X]$ satisfying $S_{\Z[X]}(h) \bmod (p, F(X)) = \widetilde{S}_1(h) = G_r g^{-s^2}$ and having reduced coefficient bit-height
+\begin{equation}
+\label{eq:hred}
+  H_{\mathrm{red}} = \frac{1}{4}\, d^2 B_1^2 (\log_2 p + k) + O\bigl(d^2 B_1(\log_2 p + k)\bigr),
+\end{equation}
+avoiding any multiplicative $k\log_2 p$ blowup.
+
+For each CRT prime $q \ge 5$ modulo which $F(X)$ splits into $k$ linear factors $X - \alpha_m \pmod q$, discrete logarithms base $g_q \in \F_q^\times$ convert $S_{\Z[X]}(h)(\alpha_m) \bmod q$ into multiplicative character sums $\Sigma_q(\chi_t)$ over $x = 3u + t'$. After Poisson summation on the sub-box $u \in [-B_1/2, B_1/2)^d$ yields $(\Omega, z) \in \HH_d \times \C^d$ coupled to $t' \in \{-1,0,1\}^d$ by a real shift matrix $\eta \in \R^{d\times d}$ and real ternary phase $(Q_t, z_t) \in \R^{d\times d} \times \R^d$ ($Q_t = Q_t^\top$), we absorb all $3^d$ shifts $\sum_{t' \in \{-1,0,1\}^d} e^{\pi i (t')^\top Q_t t' + 2\pi i (t')^\top z_t}\,\Theta_0(z + \eta t', \Omega)$ prior to Siegel reduction into a single genus-$2d$ positive-definite lift: setting $\alpha = (P + 12)\ln 2 / (4\pi)$ at $P$-bit precision and
+\[
+  \Omega_{\mathrm{lift}} := \begin{pmatrix} \Omega & \eta \\ \eta^\top & Q_t + i\alpha I_d \end{pmatrix} \in \HH_{2d},
+  \qquad z_{\mathrm{lift}} := (z, z_t) \in \C^{2d},
+\]
+we have $\operatorname{Im}\Omega_{\mathrm{lift}} = \operatorname{diag}(\operatorname{Im}\Omega, \alpha I_d) \succ 0$; even ternary coordinates concentrate at $t'_j = 0$ (leakage $|t'_j| \ge 2$ damped by $e^{-4\pi\alpha} = 2^{-(P+12)}$) while odd coordinates concentrate at $t'_j = \pm 1$ with factor $e^{-\pi\alpha}$ (leakage $|t'_j| \ge 3$ damped by $e^{-8\pi\alpha}$). Siegel-reducing $4\Omega_{\mathrm{lift}} \in \HH_{2d}$ and weighting $\Theta_{(a_n, a_t)}(2 z_{\mathrm{lift}}, 4\Omega_{\mathrm{lift}})$ by the positive scalars $e^{\pi\alpha\,\wt(a_t)}$ across $(a_n, a_t) \in \{0,1\}^{2d}$ recovers the $3^d$-shift sum with zero sign cancellation and zero $(\log B_0)^d$ dyadic windowing.
+
+To evaluate the $2^g$ characteristic vector $\Theta_a(z, \Omega) := \sum_{n \in \Z^g} \exp\bigl(\pi i(n + \tfrac{a}{2})^\top\Omega(n + \tfrac{a}{2}) + 2\pi i(n + \tfrac{a}{2})^\top z\bigr)$ ($a \in \{0,1\}^g$) without sign-branch ambiguity, we use shifted Riemann duplication (Algorithm~1).
+
+\begin{figure}[t]
+\hrule\vspace{3pt}
+\textbf{Algorithm 1.} Cyclotomic-CRT Subgroup-CDH in $G_T = \mu_r \subset \F_{p^k}^\times$.
+\vspace{2pt}\hrule\vspace{4pt}
+\small
+\textbf{Input:} Subgroup generator $g \in \F_{p^k}^\times$ of odd prime order $r$ and challenge $(g^a, g^b) \in G_T^2$; defining cyclotomic/tower polynomial $F(X) \in \Z[X]$ of degree $k$; even dimension $d \ge 6$.\\
+\textbf{Output:} Diffie--Hellman element $g^{ab} \in G_T$.
+\begin{enumerate}[leftmargin=1.5em,label=\arabic*.]
+\item \emph{Parallelepiped cover and CRT prime pool:} Build an exact $d$-dimensional parallelepiped $P(B)$ of side $B_0 = 3 B_1$ covering $\Z/r\Z$ ($\mu \equiv 1$). Select odd split primes $q \ge 5$ ($F(X) \equiv \prod_{m=1}^k (X - \alpha_{q,m}) \pmod q$) sorted greedily by $(\varphi(q-1)/2)/\log_2 q$ until $\sum_q \log_2 q > H_{\mathrm{red}} + 2$ from~\eqref{eq:hred}.
+\item \emph{Square-DH via Galois-paired characters:} For each input $h \in \{1, g^a, g^b, g^a g^b\}$ and each $(q, \alpha_{q,m})$:
+  \begin{enumerate}[leftmargin=1.4em,label=(\alph*)]
+  \item Map the lifted subgroup bases at $X = \alpha_{q,m} \bmod q$ to exponents modulo $q - 1$ via $\operatorname{dlog}_{g_q}$.
+  \item For each $t \in \{1, \dots, (q-1)/2 - 1\}$ with $\gcd(t, q-1) = 1$, form the genus-$2d$ positive lift $(\Omega_{\mathrm{lift}}, z_{\mathrm{lift}})$ of $\chi_t$, Siegel-reduce $4\Omega_{\mathrm{lift}}$ (sharing theta-nulls along the $k_{\mathrm{dup}}$-step halving path across all four inputs $h$), and evaluate $\Sigma_q(\chi_t)$ via Proposition~\ref{prop:riemann_dup}.
+  \item Recover exact coefficients $c_0, \dots, c_{\varphi(q-1)-1} \in \Z$ of $\Sigma_q \in \Z[\zeta_{q-1}]$ by trace-dual interpolation~\eqref{eq:tracedual} and set $S_{q,m} \leftarrow \sum_j c_j g_q^j \bmod q$.
+  \end{enumerate}
+  Interpolate $X \mapsto \alpha_{q,m}$ modulo $q$, reconstruct $S_{\Z[X]}(h) \in \Z[X]$ by signed CRT, and reduce modulo $(p, F(X))$ to obtain $\widetilde{S}_1(h) \in \F_{p^k}^\times$.
+\item \emph{Polarization:} Set $s_a = \widetilde{S}_1(1)\widetilde{S}_1(g^a)^{-1}$, $s_b = \widetilde{S}_1(1)\widetilde{S}_1(g^b)^{-1}$, $s_{ab} = \widetilde{S}_1(1)\widetilde{S}_1(g^a g^b)^{-1}$, and return $g^{ab} = \bigl(s_{ab}(s_a s_b)^{-1}\bigr)^{(r+1)/2}$.
+\end{enumerate}
+\vspace{2pt}\hrule
+\end{figure}
+
+\begin{proposition}[Square-Root-Free Shifted Riemann Duplication and Space Trade-Off]
+\label{prop:riemann_dup}
+Let $\Omega \in \HH_g$, let $z \in \C^g$, and let $H$ be the $2^g \times 2^g$ Walsh--Hadamard matrix $H_{a,b} = (-1)^{a\cdot b}$ ($a,b \in \{0,1\}^g$). Whenever $\Theta_a(0, \Omega) \neq 0$ for all $a \in \{0,1\}^g$,
+\begin{equation}
+\label{eq:riemann_shifted}
+  \Theta_a(z, \Omega) \;=\; \frac{1}{2^g\,\Theta_a(0, \Omega)}\bigl(H\,(H\,\Theta(z, 2\Omega))^{\odot 2}\bigr)_a.
+\end{equation}
+Given $\Theta(0, 2^j\Omega)$ along a depth-$k_{\mathrm{dup}}$ halving path from $2^{k_{\mathrm{dup}}}\Omega$ to $\Omega$, iterating~\eqref{eq:riemann_shifted} evaluates $\Theta(z, \Omega)$ in $2 k_{\mathrm{dup}} g 2^g$ complex additions, $2 k_{\mathrm{dup}} 2^g$ multiplications/divisions, zero complex square roots, and $O(k_{\mathrm{dup}} 2^g)$ working registers. More generally, given read-only access to $\Theta(0, 2^j\Omega)$, capping working space at $O(k_{\mathrm{dup}}(2^m + g))$ registers ($0 \le m \le g$) via block XOR-convolution pebbling evaluates one $2^m$-coset block of $\Theta(z, \Omega)$ in $O((m+1)\,2^{g + (k_{\mathrm{dup}}-1)(g - m)})$ arithmetic operations and all $2^g$ entries in $O((m+1)\,2^{g + k_{\mathrm{dup}}(g - m)})$ operations.
+\end{proposition}
+
+\begin{proof}
+Set $D_b(w, \tau) := \sum_{m \in \Z^g}\exp(\pi i m^\top \tau m + 2\pi i m^\top(w + \tfrac{b}{2}))$. Splitting $m = 2n + c$ ($c \in \{0,1\}^g$) gives $D_b(\tfrac{z}{2}, \tfrac{\Omega}{2}) = \sum_c (-1)^{b\cdot c}\Theta_c(z, 2\Omega) = (H\Theta(z, 2\Omega))_b$. Squaring and changing summation indices from $(m_1, m_2) \in \Z^{2g}$ to $u = \frac{m_1 + m_2}{2} \in \Z^g + \frac{a}{2}$ and $v = \frac{m_1 - m_2}{2} \in \Z^g + \frac{a}{2}$ where $a = (m_1 + m_2)\bmod 2$ yields $\frac{1}{2}(m_1^\top\Omega m_1 + m_2^\top\Omega m_2) = u^\top\Omega u + v^\top\Omega v$ and $(m_1 + m_2)^\top \frac{z}{2} = u^\top z$, whence $(H\Theta(z, 2\Omega))_b^2 = \sum_{a \in \{0,1\}^g} (-1)^{a\cdot b}\Theta_a(z, \Omega)\Theta_a(0, \Omega)$. Applying $2^{-g} H$ (since $H^2 = 2^g I$) establishes~\eqref{eq:riemann_shifted}. Rewriting~\eqref{eq:riemann_shifted} as $\Theta_a(z, \Omega) = \Theta_a(0, \Omega)^{-1}\sum_{c \in \{0,1\}^g} \Theta_c(z, 2\Omega)\Theta_{c\oplus a}(z, 2\Omega)$ shows that each $2^m$-block at level $j - 1$ reduces via $H_m$ to $2^{g-m}$ block evaluations at level $j$, yielding the stated $k_{\mathrm{dup}}$-level pebbling bounds.
+\end{proof}
+
+\begin{theorem}[Cyclotomic-CRT Subgroup-CDH]
+\label{thm:engine2}
+Under standard Siegel-reduced theta-null conditioning along the duplication path (and, for growing extension degree $k$, split-prime density $1/k$; prime fields and fixed $k$ require only the prime number theorem in arithmetic progressions), Algorithm~1 solves Subgroup-CDH in $G_T = \mu_r \subset \F_Q^\times$ ($Q = p^k$) without fast matrix multiplication in time
+\[
+  \Lsub{r}{1/2}{0}\cdot\poly(\log Q) = \exp\bigl((4\sqrt{2\ln 2} + o(1))\sqrt{\ln r}\bigr)\cdot\poly(\log Q)
+\]
+and $\exp(O(\sqrt{\ln r}))\cdot\poly(\log Q)$ space, dominating every $\Lsub{Q}{1/3}{O(1)}$ algorithm whenever $\ln Q \gg (\ln r)^{3/2}/(\ln\ln r)^2$.
+\end{theorem}
+
+\begin{proof}
+Write $n_r = \log_2 r$ and balance $B_1 = 2^{n_r/d}/3$ across $d$ dimensions. From~\eqref{eq:hred}, $H_{\mathrm{red}} = \Theta(d^2 2^{2 n_r/d}\log Q)$, so Theorem~\ref{thm:euler} below bounds total primitive-character evaluations across all roots of $F \bmod q$ by $\Theta(k^2 H_{\mathrm{red}}^2 / \ln(k H_{\mathrm{red}})) = \tO(2^{4 n_r/d}\poly(\log Q))$. By Proposition~\ref{prop:riemann_dup} in genus $g = 2d$ with $k_{\mathrm{dup}} = O(\log((\log r)/d))$ and $P = O(\log r + \log\log Q)$-bit arithmetic, each character takes $\tO(2^{2d}\poly(\log Q))$ bit operations and $O(k_{\mathrm{dup}} 2^{2d})\poly(\log Q)$ space. Minimizing $2d + 4 n_r / d$ at $d = \sqrt{2 n_r}$ gives base-$2$ exponent $4\sqrt{2 n_r}$, i.e.\ $\exp((4\sqrt{2\ln 2} + o(1))\sqrt{\ln r})\poly(\log Q)$. Comparing $(\ln Q)^{1/3}(\ln\ln Q)^{2/3} \gg (\ln r)^{1/2}$ yields $\ln Q \gg (\ln r)^{3/2}/(\ln\ln r)^2$.
+\end{proof}
+
+\begin{corollary}[Ambient-Independent Subgroup-DLP]
+\label{cor:subdlp}
+Composing Theorem~\ref{thm:engine1} or Theorem~\ref{thm:engine2} with the uniform $L_r[1/3]$ reduction from DLP to CDH of~\cite{BotrelCDH26} (under the Hasse-interval and ECM/GNFS smoothness heuristics of~\cite{BotrelCDH26}) solves Subgroup-DLP in $\mu_r \subset \F_q^\times$ in time $\Lsub{r}{1/2}{c_1}\cdot\tO(\log q)$ or $\Lsub{r}{1/2}{0}\cdot\poly(\log q)$ and $r^{o(1)}\cdot\poly(\log q)$ space, with no divisibility assumptions on $r - 1$.
+\end{corollary}
+
+\subsection{Trace-Dual Cyclotomic Recovery and the CRT Euler Product}
+
+Direct Fourier inversion modulo $q \ge 5$ requires all $(q-1)/2$ odd multiplicative characters. Instead, let $d_\varphi = \varphi(q-1)$ and let $\Phi_{q-1}(X) \in \Z[X]$ be the $(q-1)$-st cyclotomic polynomial. Since the histogram sum $\Sigma_q = \sum_{j=0}^{d_\varphi-1} c_j \zeta_{q-1}^j$ lies in $\Z[\zeta_{q-1}]$, dividing $\Phi_{q-1}(X)/(X - \zeta_{q-1}^t) = \sum_{j=0}^{d_\varphi-1} q_{t,j} X^j$ at the $\varphi(q-1)/2$ conjugate-paired primitive indices $1 \le t < (q-1)/2$ ($\gcd(t, q-1) = 1$) recovers every exact integer coefficient via Lagrange trace-dual inversion:
+\begin{equation}
+\label{eq:tracedual}
+  c_j \;=\; \sum_{\substack{1 \le t < (q-1)/2 \\ \gcd(t, q-1) = 1}} 2\operatorname{Re}\!\left(\frac{\Sigma_q(\chi_t)}{\Phi'_{q-1}(\zeta_{q-1}^t)}\, q_{t, j}\right) \in \Z \qquad (0 \le j < d_\varphi),
+\end{equation}
+after which $\zeta_{q-1} \mapsto g_q \bmod q$ yields $\sum_{j=0}^{d_\varphi-1} c_j g_q^j \bmod q$ without evaluating imprimitive characters. Let $M_{\mathrm{odd}}^*(H)$ and $M_{\mathrm{prim,half}}^*(H)$ denote the minimum sums of $(q-1)/2$ and $\varphi(q-1)/2$ over odd primes $q$ satisfying $\sum_{q \in S}\log_2 q \ge H$.
+
+\begin{theorem}[Conjugate-Halved Cyclotomic-CRT Euler Product]
+\label{thm:euler}
+As $H \to \infty$ with $T = H\ln 2$,
+\[
+  M_{\mathrm{odd}}^*(H) = \frac{T^2}{4\ln T}\left(1 + \frac{1}{2\ln T} + O\!\left(\frac{1}{\ln^2 T}\right)\right),
+  \qquad
+  M_{\mathrm{prim,half}}^*(H) \sim \frac{T^2}{4\,\mathcal{C}\,\ln T},
+\]
+where the asymptotic savings factor is the convergent Euler product
+\begin{equation}
+\label{eq:euler_C}
+  \mathcal{C} := \prod_{\ell\text{ prime}}\left(1 + \frac{1}{(\ell - 1)^2}\right)
+  = \zeta(2)\prod_{\ell\text{ prime}}\left(1 + \frac{2}{\ell^2(\ell - 1)}\right),
+\end{equation}
+exceeding prime-size prefix selection ($1/\mathcal{A}$, where $\mathcal{A} = \prod_\ell(1 - \frac{1}{\ell(\ell-1)})$ is Artin's constant) by $\mathcal{A}\mathcal{C} > 1$. When $q$ is restricted to a split-prime subgroup $H_k \le (\Z/m\Z)^\times$ of density $1/k$ (prime conductor $m$), prime scarcity contributes one factor of $k$ (multiplying with $k$ roots of $F \bmod q$ for a total $k^2$ extension factor) and increases the conditional gain to $C_{m,k} = \mathcal{C}\cdot\frac{(m-1)^2 + k}{(m-1)^2 + 1} > \mathcal{C}$ for $k > 1$.
+\end{theorem}
+
+\begin{proof}
+Greedy ratio selection includes primes with $\frac{\varphi(q-1)}{2\ln q} \le \lambda$, i.e.\ $q \le 2\lambda\ln q / \rho(q)$ where $\rho(q) = \varphi(q-1)/(q-1)$. Splitting at $X_0 = \lambda(\ln\lambda)^2$, shifted-prime divisor uniformity (via Bombieri--Vinogradov and Brun--Titchmarsh) evaluates the main-term first moment as
+\[
+  \mathbb{E}_q\bigl[\rho(q)^{-1}\bigr]
+  = \prod_{\ell}\left(1 - \frac{1}{\ell-1} + \frac{1}{\ell-1}\cdot\frac{\ell}{\ell-1}\right)
+  = \prod_{\ell}\left(1 + \frac{1}{(\ell-1)^2}\right) = \mathcal{C},
+\]
+while the moving tail where $q > X_0$ requires $\rho(q)^{-1} > \frac{1}{2}\ln\lambda$ and is bounded via Markov/Cauchy--Schwarz and the finite second moment $\mathbb{E}_q[\rho(q)^{-2}] = \prod_\ell\bigl(1 + \frac{2\ell-1}{(\ell-1)^3}\bigr) < \infty$, contributing $o(\lambda\ln\lambda)$ to $\sum\ln q \sim 2\lambda\mathcal{C}\ln\lambda$ and $o(\lambda^2\ln\lambda)$ to $M_{\mathrm{prim,half}}^* \sim \lambda^2\mathcal{C}\ln\lambda$. Eliminating $\lambda$ gives $T^2/(4\mathcal{C}\ln T)$. Under density-$1/k$ restriction $q \bmod m \in H_k$, $\vartheta(X; m, H_k) \sim X/k$ shifts $X \sim k T$, scaling $\sum \frac{q-1}{2}$ by $\frac{1}{k}\cdot k^2 = k$ and replacing the local factor at $\ell = m$ from $1 + (m-1)^{-2}$ to $1 + k(m-1)^{-2}$.
+\end{proof}
+
+\subsection{Dense-CRT Symmetry Failure, Two-Regime Pincer, and 27-Curve Evaluation}
+\label{sec:atlas}
+
+\begin{table}[p]
+\centering
+\caption{FMM-free target-group Subgroup-CDH evaluation ($W_{\mathrm{Cyc}}$ from~\eqref{eq:wbase}) in $\log_2$ $64$-bit word operations across $27$ standardized pairing-friendly curves. Curves marked $\dagger$ are the $12$ curves where Algorithm~1 beats Cold STNFS.}
+\label{tab:atlas27}
+\footnotesize
+\setlength{\tabcolsep}{5.2pt}
+\begin{tabular}{@{}rlrrrrrrr@{}}
+\toprule
+\# & Curve & $k$ & Tgt & $n_p / n_r$ & $\rho_{\mathrm{WO}}$ & STNFS & Cyc-CRT & $\Delta_{\mathrm{STNFS}}$ \\
+\midrule
+ 1 & BN-160             & 12 &  80 & 160 / 160 &  85.13\bits &  74.85\bits & 106.85\bits & $+32.00\bits$ \\
+ 2 & BN254              & 12 & 128 & 254 / 254 & 132.79\bits &  93.66\bits & 128.68\bits & $+35.02\bits$ \\
+ 3 & BLS12-381          & 12 & 128 & 381 / 255 & 134.22\bits & 115.84\bits & 129.99\bits & $+14.15\bits$ \\
+ 4 & BW6-761            &  6 & 128 & 760 / 377 & 196.80\bits & 118.53\bits & 151.01\bits & $+32.48\bits$ \\
+ 5 & BLS24-509$^\dagger$ & 24 & 192 & 509 / 408 & 211.37\bits & 183.40\bits & 158.92\bits & $-24.48\bits$ \\
+ 6 & KSS16-766          & 16 & 192 & 766 / 605 & 311.09\bits & 180.76\bits & 185.51\bits &  $+4.75\bits$ \\
+ 7 & BLS48-581$^\dagger$ & 48 & 256 & 580 / 517 & 266.38\bits & 263.66\bits & 176.72\bits & $-86.94\bits$ \\
+ 8 & BLS24-315$^\dagger$ & 24 & 128 & 314 / 253 & 132.80\bits & 161.48\bits & 131.13\bits & $-30.35\bits$ \\
+ 9 & BLS24-317$^\dagger$ & 24 & 128 & 316 / 254 & 133.30\bits & 157.60\bits & 131.34\bits & $-26.26\bits$ \\
+10 & BLS48-286$^\dagger$ & 48 & 128 & 285 / 255 & 133.80\bits & 202.78\bits & 133.45\bits & $-69.33\bits$ \\
+11 & KSS16-330          & 16 & 128 & 329 / 255 & 134.51\bits & 124.15\bits & 130.43\bits &  $+6.28\bits$ \\
+12 & KSS16-340          & 16 & 128 & 340 / 260 & 137.01\bits & 125.76\bits & 131.50\bits &  $+5.74\bits$ \\
+13 & FM16-384$^\dagger$  & 16 & 128 & 382 / 192 & 103.01\bits & 151.83\bits & 117.49\bits & $-34.34\bits$ \\
+14 & KSS18-348$^\dagger$ & 18 & 128 & 348 / 256 & 134.72\bits & 138.57\bits & 131.13\bits &  $-7.44\bits$ \\
+15 & BLS12-377          & 12 & 128 & 377 / 252 & 132.72\bits & 116.25\bits & 129.37\bits & $+13.12\bits$ \\
+16 & BLS12-383          & 12 & 128 & 382 / 256 & 134.72\bits & 116.29\bits & 130.19\bits & $+13.90\bits$ \\
+17 & BLS12-461          & 12 & 128 & 460 / 308 & 161.37\bits & 125.14\bits & 140.45\bits & $+15.31\bits$ \\
+18 & BW6-633            &  6 & 128 & 632 / 314 & 164.88\bits & 119.23\bits & 140.35\bits & $+21.12\bits$ \\
+19 & BLS24-559$^\dagger$ & 24 & 192 & 558 / 448 & 231.64\bits & 191.74\bits & 164.91\bits & $-26.83\bits$ \\
+20 & BLS48-575$^\dagger$ & 48 & 256 & 574 / 512 & 263.64\bits & 256.68\bits & 176.03\bits & $-80.65\bits$ \\
+21 & AFG16-766$^\dagger$ & 16 & 192 & 767 / 381 & 199.09\bits & 184.74\bits & 154.47\bits & $-30.27\bits$ \\
+22 & FM16-765$^\dagger$  & 16 & 192 & 764 / 383 & 200.09\bits & 184.48\bits & 154.76\bits & $-29.72\bits$ \\
+23 & KSS18-638$^\dagger$ & 18 & 192 & 638 / 473 & 244.38\bits & 176.46\bits & 167.95\bits &  $-8.51\bits$ \\
+24 & BLS12-638          & 12 & 192 & 638 / 426 & 220.88\bits & 143.20\bits & 160.16\bits & $+16.96\bits$ \\
+25 & BN382-Mina         & 12 & 128 & 381 / 381 & 197.22\bits & 115.31\bits & 151.69\bits & $+36.38\bits$ \\
+26 & BN446-ISO          & 12 & 128 & 445 / 445 & 229.57\bits & 124.88\bits & 161.83\bits & $+36.95\bits$ \\
+27 & BN462-ISO          & 12 & 128 & 461 / 461 & 237.87\bits & 130.38\bits & 164.18\bits & $+33.80\bits$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In periodic lattice models with $\Z[\sqrt{2}]$ endomorphisms, period matrices of block form $\Omega = \bigl(\begin{smallmatrix} A & C \\ C^\top & 2A \end{smallmatrix}\bigr)$ with symmetric $C = C^\top$ preserve their symmetry under $-\Omega^{-1}$ and admit faster $11^{d/2}$ evaluations. On dense finite-field CRT matrices this symmetry breaks: even when $\alpha^2 \equiv 2 \pmod r$ makes the off-diagonal block of $G_{ij} = g^{w_i w_j} \bmod p$ symmetric, passing to $\operatorname{dlog}_{g_q}(G_{ij} \bmod q) \in \Z/(q-1)\Z$ destroys the congruence $B \equiv 2A \pmod{q-1}$ and yields asymmetric dual blocks after Poisson inversion (Section~\ref{sec:exp}). All costs below therefore use general dense Siegel matrices without structured block shortcuts or fast matrix multiplication.
+
+\paragraph{Explicit finite-parameter word-operation cost.}
+To compare against Cold Special TNFS and automorphism-accelerated Pollard's $\rho$ on equal footing ($1$ $64$-bit word operation $= 1$ STNFS bit operation), set $n_r = \lceil\log_2 r\rceil$, $n_p = \lceil\log_2 p\rceil$, and $|\mathrm{Aut}| \in \{4, 6\}$, so Pollard's $\rho$ uses $\sqrt{\pi 2^{n_r}/(2|\mathrm{Aut}|)}\cdot 12\lceil n_p/64\rceil^{\log_2 3}$ word operations. For Algorithm~1 at even dimension $d \ge 6$ with $B_1 = 2^{n_r/d}/3$ and $T = H_{\mathrm{red}}\ln 2$ from~\eqref{eq:hred}, define the character count, working bit precision ($L = \lceil P/52\rceil$ limbs), complex multiplication cost, and halving depth by
+\[
+  N_{\mathrm{char}}(d) = \frac{k^2 T^2}{4\,\mathcal{C}\ln(k T)}, \quad
+  P = \frac{n_r}{2} + \log_2(k T) + 2d + 20, \quad
+  W_{\mathrm{mul}}(L) = 4 L^{\log_2 3} + 8 L,
+\]
+and $k_{\mathrm{dup}}(g) = \max(3, \lceil\log_2\max(2, P/g)\rceil + 3)$. The three-call FMM-free Subgroup-CDH word-operation count on the genus-$2d$ positive lift (Cyc-CRT) is then
+\begin{equation}
+\label{eq:wbase}
+  W_{\mathrm{Cyc}} = \min_{d \in 2\Z_{\ge 6}} 3\, N_{\mathrm{char}}(d)\,(2d)\,2^{2d}\,\bigl(2 k_{\mathrm{dup}}(2d)\bigr)\,W_{\mathrm{mul}}(L).
+\end{equation}
+
+\paragraph{Two-regime pairing pincer.}
+Table~\ref{tab:atlas27} reveals how Algorithm~1 and orbit batching~\cite{BotrelOrbitBatch26} bound pairing target-group security from complementary regimes. Whenever $r - 1$ admits a medium divisor $d$ divisible by $\ord_r(p)$ and $\Omega(r^{1/3})$ physical storage is permitted, orbit batching solves DLP unconditionally in $\tO(r^{1/3})$ operations (roughly $2^{85}$ on BLS12-381 and $2^{84.2}$ on BLS24-315), subject to the time--space trade-off $T\cdot S^2 = \tO(r)$. When $r - 1$ is chosen without medium divisors or memory is restricted to the $r^{o(1)}$ regime (or reduced further via Proposition~\ref{prop:riemann_dup}), Algorithm~1 imposes an unconditional-of-$(r-1)$ subexponential $L_r[1/2]$ ceiling: across all $27$ curves, Cyc-CRT beats Cold STNFS on $12$ high-embedding-degree curves ($k \in \{16, 18, 24, 48\}$, by up to $86.94\bits$ on BLS48-581 and $80.65\bits$ on BLS48-575), beats Pollard's $\rho$ on $11$ of those $12$ curves (all except FM16-384), and falls below the design target on $8$ of them (all seven $192$- and $256$-bit target curves plus $192$-bit-subgroup FM16-384). Among the $12$ STNFS-beating curves, zero $128$-bit-target curves with $r \approx 2^{256}$ drop below $128\bits$ (remaining at $131.13\bits$--$133.45\bits$), while on $k \le 12$ curves Cold STNFS remains the faster attack.
+
+\section{Precision Conservation and Lifting Obstructions}
+\label{sec:barriers}
+
+The dominant factor in Theorem~\ref{thm:engine2} is the quartic CRT character exponent $\alpha_{\mathrm{CRT}} = 4$ coming from $N_{\mathrm{char}}(d) = \tO(H_{\mathrm{red}}^2) = \tO(2^{4 n_r/d}\poly(\log q))$. Lowering $\alpha_{\mathrm{CRT}}$ below $4$ would require recovering modulo-$q$ residues from fewer than $\Theta(\varphi(q-1))$ low-precision evaluations or embedding $\F_q^\times$ directly into a higher-genus Siegel space. We show that precision--query conservation and an identical Schur-complement degeneracy block seven natural lift families at $\alpha_{\mathrm{CRT}} = 4$.
+
+\subsection{Precision--Query Conservation and Schur Degeneracy}
+
+\begin{theorem}[Precision--Query Conservation Law]
+\label{thm:conservation}
+Let $q$ be an odd prime with $d_\varphi = \varphi(q-1) \ge 4$, let $\chi : \F_q^\times \to \C^\times$ be a primitive character with compatible generator $g_q \in \F_q^\times$ ($\chi(g_q) = \zeta_{q-1} = e(1/(q-1))$), and let $\rho : \Z[\zeta_{q-1}] \to \F_q$ map $\zeta_{q-1} \mapsto g_q$. In the non-degenerate alphabet regime $p \ge q$:
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item Separating distinct elements of the height-$N$ box $\mathcal{B}_N = \{\sum_{j=0}^{d_\varphi-1} a_j \zeta_{q-1}^j : |a_j| \le N\}$ from one complex embedding $\iota(x) \in \C$ requires worst-case working bit precision
+\[
+  P_{\mathrm{sep}}(q, N) = \frac{\varphi(q-1) - 2}{2}\log_2 N + O_q(1).
+\]
+\item Distinguishing even the residue $\rho(x) \in \F_q$ from a single embedding $\iota(x) \in \C$ still requires $\frac{\varphi(q-1)-2}{2}\log_2 N - O_q(1)$ bits of precision, conserving the precision--query product $Q\cdot P = \Omega(\varphi(q-1)\log N)$ at $\alpha_{\mathrm{CRT}} = 4$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Since $d_\varphi \ge 4$ is even and $\Q(\zeta_{q-1})$ is totally complex, $\iota$ maps $(2N+1)^{d_\varphi}$ points of $\mathcal{B}_N$ into a disk of radius $O_q(N)$, so pigeonhole gives $x \neq y \in \mathcal{B}_N$ with $|\iota(x - y)| \ll_q N^{-(d_\varphi-2)/2}$; conversely, $1 \le |N_{\Q(\zeta_{q-1})/\Q}(z)| \ll_q |\iota(z)|^2 N^{d_\varphi-2}$ gives $|\iota(z)| \gg_q N^{-(d_\varphi-2)/2}$, proving~(a) (whereas $q \in \{3,5,7\}$ have $d_\varphi \le 2$ and discrete $\Z[\zeta_{q-1}] \subset \C$).
+
+For~(b), when $p \ge q$ the lifted coefficients span $\mathcal{B}_N$. Consider the symmetric convex body $K_0 = \{a \in \R^{d_\varphi} : \|a\|_\infty \le N',\, |\iota(a)| \le (N')^{-(d_\varphi-2)/2}\}$ of volume $\Theta_q(1)$. Any nonzero $z \in \lambda K_0 \cap \Z^{d_\varphi}$ satisfies $1 \le |N_{\Q(\zeta_{q-1})/\Q}(z)| \le d_\varphi^{d_\varphi-2}\lambda^{d_\varphi}$, so $\lambda_1(K_0, \Z^{d_\varphi}) \ge c_1(q) > 0$ independently of $N'$. By Minkowski's Second Theorem, $\lambda_{d_\varphi}(K_0, \Z^{d_\varphi}) \le C_3(q)$, yielding linearly independent $v_1, \dots, v_{d_\varphi} \in C_3(q) K_0 \cap \Z[\zeta_{q-1}]$. If some $v_i \notin \ker(\rho)$, set $w = v_i$; otherwise expand $1 = \sum_{i=1}^{d_\varphi} t_i v_i$ ($t_i \in \R$) and set $w = 1 - \sum_{i=1}^{d_\varphi}\lfloor t_i + 1/2\rfloor v_i$, so $\rho(w) = 1 \neq 0$, $\|w\|_\infty \le \frac{1}{2}d_\varphi C_3(q) N'$, and $|\iota(w)| \le \frac{1}{2}d_\varphi C_3(q)(N')^{-(d_\varphi-2)/2}$. Setting $N' = \lfloor N/(d_\varphi C_3(q))\rfloor$ writes $w = x - y$ with $x, y \in [0, N]^{d_\varphi} \subset \mathcal{B}_N$, $\rho(x) \neq \rho(y)$, and $|\iota(x) - \iota(y)| \ll_q N^{-(d_\varphi-2)/2}$.
+\end{proof}
+
+\begin{theorem}[Genus-$2a$ Absorbing-Matrix Schur Complement Degeneracy]
+\label{thm:schur}
+Let $\Omega_0 \in \HH_a$, let $\bigl(\begin{smallmatrix} A & B \\ C & D \end{smallmatrix}\bigr) \in \Sp_{2a}(\Z)$, and set $E = C\Omega_0 + D$, $\Omega' = (A\Omega_0 + B)E^{-1}$, $M = E^{-1}C$, and $W = E^{-\top}$. For every $N \in \R^\times$, the $2a \times 2a$ symmetric matrix
+\[
+  Z := \begin{pmatrix} \Omega' & W/N \\ W^\top / N & -M/N^2 \end{pmatrix}
+\]
+has identically zero imaginary Schur complement $\operatorname{Im}(-M/N^2) - (\operatorname{Im}(W/N))^\top (\operatorname{Im}\Omega')^{-1}\operatorname{Im}(W/N) = 0$, so $\rk(\operatorname{Im} Z) = a < 2a$ and $Z \notin \HH_{2a}$.
+\end{theorem}
+
+\begin{proof}
+Symplectic relations $C^\top A = A^\top C$, $D^\top B = B^\top D$, and $D^\top A - B^\top C = I_a$ give $\operatorname{Im}\Omega' = \bar{E}^{-\top}(\operatorname{Im}\Omega_0)E^{-1} \succ 0$, so $(\operatorname{Im}\Omega')^{-1} = E(\operatorname{Im}\Omega_0)^{-1}\bar{E}^\top$. From $E^{-1} - \bar{E}^{-1} = -2i\,E^{-1}C(\operatorname{Im}\Omega_0)\bar{E}^{-1}$ and symmetry of $M = E^{-1}C$, one has $\operatorname{Im}(-M) = C^\top\bar{E}^{-\top}(\operatorname{Im}\Omega_0)E^{-1}C$ and $\operatorname{Im}(W) = -\bar{E}^{-\top}(\operatorname{Im}\Omega_0)E^{-1}C = -E^{-\top}(\operatorname{Im}\Omega_0)\bar{E}^{-1}C$, whence $(\operatorname{Im} W)^\top(\operatorname{Im}\Omega')^{-1}(\operatorname{Im} W) = \operatorname{Im}(-M)$ identically.
+\end{proof}
+
+Together with Theorem~\ref{thm:euler}, Theorems~\ref{thm:conservation} and~\ref{thm:schur} seal seven CRT-lift proposals at $\alpha_{\mathrm{CRT}} = 4$: (1)~conjugate-halved cyclotomic CRT saves the constant factor $\mathcal{C}$ while retaining $\Theta(H^2/\ln H)$ characters; (2)~additive Gauss-sum expansion has flat magnitude $|\tau(\bar{\chi})| = \sqrt{q}$; (3)~smooth residue windowing still requires $\Omega(q)$ Fourier modes to prevent modulo-$q$ aliasing; (4)~dropping even one odd character incurs $\Omega(\sqrt{N})$ Parseval wrap-around error; (5)~single-character cyclotomic lifting conserves $Q\cdot P$ by Theorem~\ref{thm:conservation}; (6)~$q$-adic Teichm\"uller lifts diverge in Mahler degree on mod-$q$ reductions while Chevalley's theorem gives $\Hom_{\mathrm{alg}}(\mathbb{G}_m, A) = 0$ for every abelian variety $A$; and (7)~Hilbert-90 genus-$2a$ symplectic absorption degenerates identically to rank $a$ by Theorem~\ref{thm:schur}.
+
+\subsection{Separation from Periodic Siegel Oracles}
+
+To clarify why algebraic-group inputs yield $\exp(\Theta(\sqrt{\ln r}))$ rather than polynomial time, contrast standard algebraic-group inputs in $\mu_r \subset \F_q^\times$ or $E(\F_p)$ (World~1) with an idealized \emph{periodic Siegel oracle} (World~2) that evaluates periodic theta sums $\sum_{x \in (\Z/r\Z)^d} e_r(Q(x) + s\cdot x)\,e^{-\pi x^\top Y x}$ over $\C$ directly without CRT lifting.
+
+\begin{theorem}[Periodic-Oracle Collapse and Continuous-Spectrum Floor]
+\label{thm:world}
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item Any $\poly(\log r)$-time reduction from algebraic-group inputs (World~1) to a periodic Siegel oracle (World~2) would solve Subgroup-CDH and ECDLP in $\tO(\log^4 r)$ bit operations at fixed dimension $d^* = 8$ on the $E_8$ lattice.
+\item On a generic prime-index lattice $\Lambda_r$, the normalized dual squared-length spectrum $r_\xi = \|\xi\|^2/\tau^2 \in [1, \infty)$ is continuous, and for $Q^{-1/3} \ll A \ll Q$ the minimax dual-tail error over $Q$-node exponential sums $F(r) = \sum_{j=1}^Q \alpha_j e^{-\pi z_j r}$ normalized by $F(0) = 1$ with nodes $z_j \in \mathcal{D}_A = \{z \in \C : \operatorname{Re}(1/z) \ge A\}$ satisfies
+\[
+  E_{\mathrm{cont}}(Q, A) := \inf_{\substack{z_j \in \mathcal{D}_A \\ \sum \alpha_j = 1}} \sup_{r \ge 1} |F(r)|
+  \;=\; (2 + o(1))\exp\!\left(-\sqrt{\frac{8\pi Q}{A}}\right),
+\]
+requiring $Q = \Omega(A\log^2(1/\varepsilon))$ nodes for accuracy $\varepsilon$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}[Proof sketch]
+In~(a), direct access to $e_r(\cdot)$ eliminates the CRT loop ($\alpha_{\mathrm{CRT}} = 0$), allowing fixed-dimension $E_8$ theta evaluation at $Y = O(\log r)$ and $O(\log r)$-bit precision in $\tO(\log^4 r)$ time. In~(b), shifting $f(t) = F(1 + t)$ converts $\sup_{r \ge 1}|F(r)|$ into the extrapolation ratio $|f(-1)|/\|f\|_{[0,\infty)}$ for exponents $\pi z_j$ inside the disk $|\pi z - \frac{\pi}{2A}| \le \frac{\pi}{2A}$. At the boundary coalescing node $z_* = 1/A$ ($w_* = \pi/A$) and Laplace saddle $s_* = \sqrt{2\pi Q/A}$, the Blaschke ratio $w_*/s_* \asymp (Q A)^{-1/2}$ has cubic remainder $O(Q(Q A)^{-3/2}) = o(1)$ whenever $A \gg Q^{-1/3}$, while $A \ll Q$ gives $s_* \gg 1$; matching coalescing-node Laguerre--Hermite extremal polynomials against the Laplace-transform Blaschke-product upper bound on the right half-plane yields $(2 + o(1))\exp(-\sqrt{8\pi Q/A})$.
+\end{proof}
+
+\section{Experimental Verification}
+\label{sec:exp}
+
+All algebraic identities, rank bounds, denominator theorems, blind Subgroup-CDH recoveries, and $27$-curve word-operation counts are certified by three standalone verification scripts using only the Python~3 standard library and PARI/GP~2.19+.
+
+\paragraph{Pure-characteristic solves, $\Lambda$-deformation, and balanced-ternary leaf sharing.}
+Across four small pairing-friendly curves certified via PARI/GP point counting---BN($u=1$) ($p=103, r=97, \F_{389}, G_r = 137$), BLS12($u=4$) ($p=727, r=241, \F_{1447}, G_r = 187$), BN($u=-2$) ($p=373, r=349, \F_{3491}, G_r = 355$), and BLS12($u=-5$) ($p=7207, r=601, \F_{3607}, G_r = 1861$)---together with $20$ additional odd-prime pairs $(r, q)$ ($5 \le r \le 79$), Theorem~\ref{thm:gauss} holds with zero exceptions. Table~\ref{tab:live_modp} records $10$ blind three-call pure-$\F_q$ Subgroup-CDH recoveries $(g, g^a, g^b) \mapsto g^{ab}$ at $t = 2$ (confirming support radius $R_z = 4$ for unaveraged zero-dilation versus $R_z = 8$ for Diamond averaging at $Y = 5$, and $1.88\times$--$1.98\times$ FWHT savings from sharing $\widehat{Q}_0$) and at $t = 3$ (bivariate four-variable carry tree with $(a_0, a_1) = (3, 3)$). On BN($u=1$) with adversarial weights $w = (1, 18, 35)$ where the undeformed coset $b = (1,1,1)$ has vanishing leading term modulo $389$, the multivariate $\Lambda \in \mu_{97}^3$ triangular table of Theorem~\ref{thm:engine1} renders all $24$ leading terms nonzero and recovers $Q_0^{(0)}$ bit-exactly. Theorem~\ref{thm:parrank} is verified across $8$ box and ball instances ($|V|=13 \implies \rk = 17$; $|V|=21 \implies \rk = 28$).
+
+\begin{table}[t]
+\centering
+\caption{Live blind three-call pure-$\F_q$ formal-theta Subgroup-CDH recoveries $(g, g^a, g^b) \mapsto g^{ab}$ (zero floating-point or complex operations). For $t=2$, FWHT counts are listed for unaveraged zero-dilation (shared versus unshared $Q_0$; Diamond uses $2\times$ as many FWHTs at $R_z = 8$).}
+\label{tab:live_modp}
+\small
+\setlength{\tabcolsep}{3.8pt}
+\begin{tabular}{@{}lrrrrrrr@{}}
+\toprule
+Instance & $r$ & $\F_q$ & Schedule & Box & $R_z$ & FWHTs (Sh./Unsh.) & Time \\
+\midrule
+BN($u=1$)      &  97 & $\F_{389}$  & $t{=}2, Y{=}5$ (Unavg/Diam) & $10\times 10$ & 4 / 8 &  68 / 128 ($1.88\times$) & 0.003\,s \\
+BLS12($u=4$)   & 241 & $\F_{1447}$ & $t{=}2, Y{=}5$ (Unavg/Diam) & $15\times 20$ & 4 / 8 & 196 / 384 ($1.96\times$) & 0.009\,s \\
+BN($u=-2$)     & 349 & $\F_{3491}$ & $t{=}2, Y{=}5$ (Unavg/Diam) & $20\times 20$ & 4 / 8 & 260 / 512 ($1.97\times$) & 0.011\,s \\
+BLS12($u=-5$)  & 601 & $\F_{3607}$ & $t{=}2, Y{=}5$ (Unavg/Diam) & $25\times 25$ & 4 / 8 & 404 / 800 ($1.98\times$) & 0.017\,s \\
+BN($u=1$)      &  97 & $\F_{389}$  & $t{=}3$ Bivariate $(3,3)$   &  $9\times 18$ &  ---  & $Q_0$ shared $1\times$   & 0.008\,s \\
+BLS12($u=4$)   & 241 & $\F_{1447}$ & $t{=}3$ Bivariate $(3,3)$   & $18\times 18$ &  ---  & $Q_0$ shared $1\times$   & 0.016\,s \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The same suite certifies $11$ bit-exact Balanced-Ternary Riemann Subset-Convolution collapses ($L = 3^m \to R = 2^m$ up to $81 \to 16$, $5.06\times$): five untwisted quadratic-phase runs over $\F_{389}$ and $\F_{1447}$ and six pure-$\F_{p^{12}}$ level-$2$ Mumford theta $2$-isogeny runs with unit weights $1$ on BN($u=1$) and BLS12($u=4$). It also verifies exact closure of all $16$ basis vectors of the $m=13$ linear-phase subspace ($27 \to 16$) over $\F_{389}$, the bound $|\mathcal{B}| \le 3 L^{1/(2-\log_3 2)}$ across all odd $L \in [1, 501]$, and the column-sum obstructions on $M_3, M_5, M_9$. In PARI/GP, Smith Normal Form computations across all $8$ pairs $(d, Y) \in \{(2,3), (2,5), (2,7), (3,3), (3,5), (3,7), (4,3), (4,5)\}$ certify $D_{\min}^{\mathrm{unavg},(Y')} = 1$ (including at $\ell = 2$) versus $D_{\min}^{\mathrm{diam},(Y')} = (Y-1)/2$; twenty-digit evaluation certifies $\mathcal{C} \approx 2.826$ ($\log_2\mathcal{C} \approx 1.499\bits$), $\mathcal{A} \approx 0.374$, and $\mathcal{A}\mathcal{C} \approx 1.057$; and $150$-digit arithmetic verifies Theorem~\ref{thm:schur} for $a \in \{3, 4, 6\}$ with residual below $10^{-157}$.
+
+\paragraph{Blind Cyclotomic-CRT recoveries and dense-CRT falsifications.}
+Greedy prime sorting up to $H = 2^{17}$ gives $M_{\mathrm{odd}}^*(2^{17}) / M_{\mathrm{prim,half}}^*(2^{17}) \approx 2.831\times$ ($-1.501\bits$, within $0.16\%$ of $\mathcal{C}$). In four dimensions, blind three-call Cyclotomic-CRT Subgroup-CDH via trace-dual $\Z[\zeta_{q-1}]$ interpolation~\eqref{eq:tracedual} recovers $g^{ab} = 279$ ($g^{a^2} = 564$, max rounding error $5.28\times 10^{-13}$, $5.94\times$ character reduction) on BN($u=1$) ($r=97, p=1747$) and $g^{ab} = 23$ ($g^{a^2} = 993$, error $1.51\times 10^{-12}$, $6.00\times$ reduction) on BLS12($u=4$) ($r=241, p=1447$). Replacing the exact parallelepiped cover by an unweighted $L^2$-ball ($R^2 = 3$, $65$ points) outputs $1415 \neq 564$ and $1079 \neq 993$ (Corollary~\ref{cor:ballfail}); omitting a single odd character yields $1631 \neq 564$ and $662 \neq 993$ with rounding error $0.49$--$0.50$; and on BN($u=5$) ($r = 27{,}481, p = 274{,}811$) with primal symmetry $C = C^\top$, all five tested CRT primes $q \in \{101, 257, 509, 1009, 2003\}$ satisfy $0/4$ congruences $B \equiv 2A \pmod{q-1}$ and exhibit dual asymmetry $\|C' - (C')^\top\|/\|C'\| \in [0.137, 0.447]$. Finally, direct evaluation of~\eqref{eq:wbase} reproduces every entry of Table~\ref{tab:atlas27} to $0.00\bits$.
+
+\section{Open Problems}
+\label{sec:open}
+
+Three structural questions remain open:
+\begin{enumerate}[leftmargin=*]
+\item \emph{Closing the arbitrary-weight leaf-sharing exponent gap:} Theorems~\ref{thm:arbitrary_closure} and~\ref{thm:lower_bound} confine worst-case interval duplication-closed rank to $L^{227/414} \le R(L) \le 3 L^{1/(2-\log_3 2)}$. Determining whether $\log_3 2$ is achievable for arbitrary quadratic weights without untwisting---or whether non-box unit-weight supports can beat $L^{\log_3 2}$---remains open.
+\item \emph{Eliminating pure-characteristic carry depth:} Removing the $\Theta(\ln\ln r)$ modular carry tree inside $\F_q$ would lower pure-characteristic Subgroup-CDH from $\Lsub{r}{1/2}{c_1}$ to $\Lsub{r}{1/2}{0}\cdot\tO(\log q)$ unconditionally and tighten the pure-characteristic CDH query count of uniform DLP-to-CDH reductions~\cite{BotrelCDH26}.
+\item \emph{Multi-round radial boundary compression:} Extending the single-round radial Chernoff $\frac{1}{2}\ln d + \Theta(1)$ face reduction across all $t$ carry levels without triggering the positive-quadrant rank barrier.
+\end{enumerate}
+
+{\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{2pt plus 1pt}
+
+\bibitem{Akshima26}
+Akshima, R.~Bacho, Y.-H.~Huang, E.~Kiltz, A.~Nishaburi, S.~Nooripoor, N.~Tittelbach, and E.~Wiedijk.
+A subexponential time algorithm for elliptic curve discrete logarithm.
+IACR Cryptology ePrint Archive, Report 2026/3187, 2026.
+
+\bibitem{Hexagon03004}
+Anonymous.
+Uniform unconditional $L_Q[1/3]$ discrete logarithms in finite fields of odd characteristic.
+Hexagon preprint 2612.03004, December 2026.
+
+\bibitem{BarbulescuDuquesne19}
+R.~Barbulescu and S.~Duquesne.
+Updating key size estimations for pairings.
+\emph{J.\ Cryptology}, 32(4):1298--1336, 2019.
+
+\bibitem{BotrelOrbitBatch26}
+G.~Botrel.
+A general cube-root discrete logarithm attack on pairing-based cryptography.
+IACR Cryptology ePrint Archive, Report 2026/3546, 2026.
+\url{https://eprint.iacr.org/2026/3546}.
+
+\bibitem{BotrelCDH26}
+G.~Botrel.
+Uniform $L[1/3]$ reductions from discrete logarithms to Diffie--Hellman.
+Preprint, December 2026.
+
+\bibitem{Bulgaru26b}
+C.~Bulgaru.
+Single-sum CM abelian surfaces, pure characteristic-$p$ formal theta doubling, and zero-CRT hybrid transfer for the ECDLP.
+Hexagon preprint 2612.03998v2, December 2026.
+
+\bibitem{Cheon06}
+J.~H.~Cheon.
+Security analysis of the strong Diffie--Hellman problem.
+In \emph{EUROCRYPT 2006}, LNCS 4004, pp.~1--11, Springer, 2006.
+
+\bibitem{Coppersmith93}
+D.~Coppersmith.
+Modifications to the number field sieve.
+\emph{J.\ Cryptology}, 6(3):169--180, 1993.
+
+\bibitem{Du26}
+G.~Du.
+An asymmetric restricted sum--difference inequality.
+Formalized in Lean~4, December 2026.
+
+\bibitem{ElHousniGuillevic22}
+Y.~El~Housni and A.~Guillevic.
+Families of SNARK-friendly $2$-chains of elliptic curves.
+In \emph{EUROCRYPT 2022}, LNCS 13276, pp.~367--396, Springer, 2022.
+
+\bibitem{Gordon93}
+D.~M.~Gordon.
+Discrete logarithms in $\mathrm{GF}(p)$ using the number field sieve.
+\emph{SIAM J.\ Discrete Math.}, 6(1):124--138, 1993.
+
+\bibitem{Guillevic20}
+A.~Guillevic.
+A short-list of pairing-friendly curves resistant to Special TNFS at the $128$-bit security level.
+In \emph{PKC 2020}, LNCS 12111, pp.~535--564, Springer, 2020.
+
+\bibitem{Khandaker26}
+M.~A.-A.~Khandaker.
+Formal verification and cost estimates for two proposed $L[1/2]$ ECDLP algorithms.
+Hexagon preprint 2612.03686, December 2026.
+
+\bibitem{Kiltz26}
+E.~Kiltz.
+Elliptic curve discrete logarithms in $L[1/2, 2]$ time.
+Hexagon preprint 2612.03048, December 2026.
+
+\bibitem{KimBarbulescu16}
+T.~Kim and R.~Barbulescu.
+Extended tower number field sieve: A new complexity for the medium prime case.
+In \emph{CRYPTO 2016}, LNCS 9814, pp.~543--571, Springer, 2016.
+
+\bibitem{Rito26}
+G.~Rito.
+Discrete logarithms from Diffie--Hellman with four field elements of advice.
+Hexagon preprint 2612.04860, December 2026.
+
+\bibitem{Schirokauer93}
+O.~Schirokauer.
+Discrete logarithms and local units.
+\emph{Philos.\ Trans.\ R.\ Soc.\ Lond.\ Ser.~A}, 345(1676):409--423, 1993.
+
+\bibitem{Wu26}
+D.~Wu.
+ECDLP in $L[1/2, 2]$ time without galactic constants.
+Hexagon preprint 2612.03842, December 2026.
+
+\bibitem{Zhang26}
+K.~Zhang.
+Elliptic curve discrete logarithms in $L[1/2]$ time.
+Hexagon preprint 2612.02490, December 2026.
+
+\bibitem{Zhou26}
+Y.~Zhou.
+A little advice suffices: Diffie--Hellman is as hard as discrete logarithm.
+Preprint, arXiv:2611.22290, November 2026.
+
+\end{thebibliography}
+}
+
+\end{document}

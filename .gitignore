@@ -1,0 +1,23 @@
+# Parked / scratch / raw drafts (never publish)
+parked/
+cdhdlp.pdf
+TODO*.md
+AUDIT_AND_OUTLINE.md
+REFEREE_REPORT.md
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.xdv
+
+# Python / C / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store

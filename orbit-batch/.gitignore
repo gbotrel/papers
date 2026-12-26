@@ -1,0 +1,19 @@
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+*.xdv
+paper/main.pdf
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.DS_Store
+paper/*.png
+paper/parked/

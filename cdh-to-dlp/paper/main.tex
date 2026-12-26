@@ -1,0 +1,811 @@
+\documentclass[11pt,letterpaper]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\IfFileExists{stmaryrd.sty}{\usepackage{stmaryrd}}{%
+  \newcommand{\llbracket}{\mathopen{[\mkern-2.7mu[}}%
+  \newcommand{\rrbracket}{\mathclose{]\mkern-2.7mu]}}%
+}
+\usepackage{booktabs,array}
+\usepackage{enumitem}
+\usepackage{microtype}
+\usepackage[hidelinks]{hyperref}
+\urlstyle{same}
+
+\setlength{\emergencystretch}{1.5em}
+\setlist{itemsep=2.5pt,topsep=4.5pt,parsep=0pt}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}{Proposition}
+\newtheorem{lemma}{Lemma}
+\newtheorem{corollary}{Corollary}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}
+\newtheorem{heuristic}{Heuristic}
+
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}
+
+\newcommand{\F}{\mathbb{F}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\Q}{\mathbb{Q}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\PP}{\mathbb{P}}
+\newcommand{\Cl}{\mathrm{Cl}}
+\newcommand{\Jac}{\mathrm{Jac}}
+\newcommand{\SL}{\mathrm{SL}}
+\newcommand{\End}{\mathrm{End}}
+\newcommand{\Span}{\mathrm{span}}
+\newcommand{\poly}{\mathrm{poly}}
+\newcommand{\tO}{\widetilde{O}}
+\newcommand{\Lsub}[3]{L_{#1}\!\left[#2,#3\right]}
+\newcommand{\enc}[1]{\llbracket #1 \rrbracket}
+
+\title{Uniform $L[1/3]$ Reductions from\\Discrete Logarithms to Diffie--Hellman}
+\author{Gautam Botrel \\ \texttt{gautam.botrel@zclair.io}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+In a cyclic group $G$ of prime order $r$, non-uniform reductions solve the Discrete Logarithm Problem (DLP) in polynomial time from a Computational Diffie--Hellman (CDH) oracle using precomputed advice specifying a smooth auxiliary algebraic group over $\F_r$. Without advice depending on $r$, all previously known uniform reductions for general prime-order groups required subexponential time $L_r[1/2]$.
+
+Under standard Hasse-interval smoothness and integer-factoring heuristics, we give a uniform reduction from DLP to CDH running in time $L_r[1/3]$. Whereas complex-analytic $L[1/2]$ elliptic-curve DLP solvers rely on archimedean rounding unavailable inside a black-box group element $g^a$, pure-characteristic-$r$ algebraic circuits execute directly in the exponent of $G$ via the CDH oracle. Replacing baby-step giant-step subgroup solvers by such circuits lifts the smoothness threshold of auxiliary curves over $\F_r$ from $L_r[1/2]$ to $L_r[2/3]$, where suitable Legendre curves can be found in $L_r[1/3]$ time via continuous early-abort ECM and shared-rational batch GNFS. The reduction extends via variable-base Hensel lifting to imaginary quadratic class groups $\Cl(\Delta)$ of known order in time $L_{|\Delta|}[1/3]$, and on parameterized pairing-friendly curve families explicit $j=0$ curves over $\F_r$ eliminate auxiliary curve search altogether.
+\end{abstract}
+
+\section{Introduction}
+
+Let $G = \langle g \rangle$ be a cyclic group of known prime order $r > 3$ equipped with equality testing and a black-box Computational Diffie--Hellman (CDH) oracle $\mathcal{O}_{\mathrm{CDH}}(g^a, g^b) = g^{ab}$. Maurer~\cite{Maurer94} observed that $\mathcal{O}_{\mathrm{CDH}}$ simulates the field operations of $\F_r$ implicitly in the exponent of $G$: given $g^x \in G$, one lifts $x \in \F_r$ to an implicitly encoded point on an auxiliary elliptic curve $E/\F_r$ of smooth order and recovers $x$ by Pohlig--Hellman~\cite{PohligHellman78}. Because a smooth curve $E/\F_r$ must be supplied in advance, Maurer's reduction is \emph{non-uniform}. Subsequent work of Zhou~\cite{Zhou26} and Rito~\cite{Rito26} proved that $O(\log r)$ bits of advice---specifying a smooth genus-$2$ Jacobian over $\F_r$---suffice for polynomial-time reductions unconditionally or deterministically under the Riemann Hypothesis.
+
+In the \emph{uniform} model (without precomputed advice depending on $r$), the reduction must locate a smooth auxiliary group over $\F_r$ on its own. Balancing random elliptic-curve search over $\F_r$ against $O(q^{1/2})$ baby-step giant-step (BSGS) subgroup solvers sets the smoothness bound at $B = L_r[1/2]$ and yields the classical $L_r[1/2]$ uniform bound of Boneh--Lipton~\cite{BonehLipton96}, Maurer--Wolf~\cite{MaurerWolf99}, and Koblitz--Menezes--Shparlinski~\cite{KMS11}. For general prime-order groups, no uniform reduction from DLP to CDH below $L_r[1/2]$ has previously been established.
+
+In this paper we lower the uniform complexity of reducing DLP to CDH in prime-order groups from $L_r[1/2]$ to $L_r[1/3]$ under standard smoothness and factoring heuristics via two ingredients:
+\begin{enumerate}[leftmargin=*]
+\item \emph{Pure-characteristic-$r$ inner ECDLP circuits:} Replacing $O(q^{1/2})$ BSGS on prime-order subgroups of $E(\F_r)$ by an $\Lsub{q}{1/2}{c_1}$ elliptic-curve DLP solver shifts the optimal smoothness scale of $\#E(\F_r)$ from $L_r[1/2]$ to $L_r[2/3]$ and the total runtime to $L_r[1/3]$. Whereas complex-analytic or lattice-rounding $L_q[1/2]$ solvers~\cite{Zhang26,Kiltz26,Wu26} rely on archimedean lifts unavailable inside $g^a$, pure-characteristic-$r$ algebraic circuits (Definition~\ref{def:inner}), such as Bulgaru's formal theta-doubling algorithm~\cite{Bulgaru26b}, execute directly in the exponent of $G$ via $\mathcal{O}_{\mathrm{CDH}}$.
+\item \emph{Continuous early-abort ECM with shared-rational batch GNFS:} To optimize the $L_r[1/3]$ exponent $M^*(c_1)$ across all $c_1 \ge 0$, we combine Pomerance's continuous early-abort ECM schedule~\cite{Pomerance82,Lenstra87} with a second stage that factors surviving cofactors $C \le r^\theta$ simultaneously via Coppersmith's shared-rational batch GNFS~\cite{Coppersmith93}.
+\end{enumerate}
+
+\paragraph{Organization.}
+Section~\ref{sec:implicit} develops implicit $\F_r$-arithmetic on Legendre curves $E_\lambda/\F_r$, defines pure-characteristic-$r$ inner solvers (Definition~\ref{def:inner}), bounds non-cyclic odd Sylow subgroups via a symplectic-basis \'etale cover (Lemma~\ref{lem:sylow}), and proves a $2/q$ null-cone random self-reduction (Lemma~\ref{lem:nullcone}). Section~\ref{sec:variational} presents Algorithms~1 and~2, establishes smooth--rough conditioning (Lemma~\ref{lem:smoothrough}) and the early-abort integral (Lemma~\ref{lem:eaecm}), and proves Theorem~\ref{thm:main}, Corollary~\ref{cor:bulgaru}, the three-regime batch-GNFS law (Theorem~\ref{thm:batchgnfs}), and divisor obstructions (Proposition~\ref{prop:gamma}). Section~\ref{sec:extensions} treats imaginary quadratic class groups $\Cl(\Delta)$ (Theorem~\ref{thm:classgroup}), genus-$2$ Jacobians, composite moduli, and an $(L_r[1-2\gamma], L_r[\gamma])$ advice trade-off (Proposition~\ref{prop:bridge}). Section~\ref{sec:alg_exp} proves an explicit $y^2 = x^3 + 1$ factorization for prime-$k$ Brezing--Weng primes (Theorem~\ref{thm:bwk}) and reports concrete oracle-count verifications including $255$-bit BLS12-381. Section~\ref{sec:open} states open problems.
+
+\begin{table}[t]
+\centering
+\caption{Uniform versus advice-assisted reductions from DLP to CDH in a cyclic group $G$ of prime order $r$. Heuristics H1--H3 are stated in Section~\ref{sec:heur}.}
+\label{tab:comparison}
+\small
+\setlength{\tabcolsep}{3.2pt}
+\begin{tabular}{@{}lllll@{}}
+\toprule
+Reduction & Model & Assumptions & Total Time & CDH Queries \\
+\midrule
+Boneh--Lipton~\cite{BonehLipton96} & Uniform & Smoothness & $L_r[1/2]$ & $L_r[1/2]$ \\
+Maurer--Wolf~\cite{MaurerWolf99} & Uniform & H1 & $L_r[1/2]$ & $L_r[1/2]$ \\
+KMS~\cite{KMS11} & Uniform & Unconditional & $L_r[1/2]$ & $L_r[1/2]$ \\
+\midrule
+Maurer~\cite{Maurer94} & Non-uniform (advice) & Smooth $E/\F_r$ & $\poly(\log r)$ & $\poly(\log r)$ \\
+Zhou~\cite{Zhou26} & Non-uniform ($O(\log r)$ bits) & Unconditional & $\poly(\log r)$ & $\poly(\log r)$ \\
+Rito~\cite{Rito26} & Non-uniform ($4$ elts of $\F_r$) & RH & Det.\ $\poly(\log r)$ & $\poly(\log r)$ \\
+\midrule
+Thm.~\ref{thm:main}(a) / Cor.~\ref{cor:bulgaru} & Uniform & H1--H2 ($c_1 > 0$) & $\Lsub{r}{1/3}{M_0(c_1)}$ & $\Lsub{r}{1/3}{M_0(c_1)}$ \\
+Thm.~\ref{thm:main}(b) & Uniform & H1--H3 ($c_1 \to 0$) & $\Lsub{r}{1/3}{(64/57)^{1/3}}$ & $\Lsub{r}{1/3}{0}$ \\
+Prop.~\ref{prop:bridge} & Preproc.\ ($O(\log r)$ bits) & H1--H2 ($c_1 > 0$) & $L_r[1{-}2\gamma]$ pre, $L_r[\gamma]$ on & $L_r[\gamma]$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Related Work}
+
+Table~\ref{tab:comparison} summarizes prior uniform and non-uniform reductions from DLP to CDH. Following Maurer~\cite{Maurer94}, Boneh--Lipton~\cite{BonehLipton96} and Maurer--Wolf~\cite{MaurerWolf99} established uniform $L_r[1/2]$ reductions via auxiliary curves under Heuristic~\ref{heur:H1}; Muzereau, Smart, and Vercauteren~\cite{MSV04} constructed concrete curves for standardized parameters, and Koblitz, Menezes, and Shparlinski~\cite{KMS11} removed smoothness assumptions at $L_r[1/2]$. With $O(\log r)$ bits of advice, Zhou~\cite{Zhou26} achieved polynomial time unconditionally via genus-$2$ Jacobians, and Rito~\cite{Rito26} achieved deterministic polynomial time under the Riemann Hypothesis. Auxiliary-input algorithms such as Cheon~\cite{Cheon06} assume static-DH powers and medium divisors of $r \pm 1$. In finite-field multiplicative subgroups $G \subset \F_{p^n}^\times$ (including pairing target groups) where ambient field addition is directly available and $r - 1$ admits a divisor $d$ of size $\Theta(r^{1/3})$ divisible by $\mathrm{ord}_r(p)$, rational-series orbit batching~\cite{BotrelOrbitBatch26} solves plain DLP unconditionally in $\tO(r^{1/3})$ field and group operations and $\Theta(r^{1/3})$ space, whereas non-pairing elliptic curves resist rational-series batching~\cite{BotrelOrbitBatch26}. By contrast, our DLP-to-CDH reduction applies to any black-box prime-order cyclic group $G$ equipped with $\mathcal{O}_{\mathrm{CDH}}$, achieving subexponential $L_r[1/3]$ complexity without divisibility assumptions on $r - 1$.
+
+For elliptic-curve DLP in the clear, Akshima et al.~\cite{Akshima26} gave a bit-level Boolean tensor-contraction algorithm of time $2^{O((\log q)/(\log\log q)^{1/4})}$, which relies on bit decompositions rather than black-box field operations and remains above $L_q[1/2]$. Subexponential $\Lsub{q}{1/2}{c_1}$ algorithms via four-square isotropic decompositions and theta functions were subsequently given by Zhang~\cite{Zhang26}, Kiltz~\cite{Kiltz26}, Wu~\cite{Wu26}, and---via pure-characteristic formal theta doubling over finite fields---Bulgaru~\cite{Bulgaru26b}.
+
+\subsection{Heuristics and Notation}
+\label{sec:heur}
+
+Every algebraic step of our reduction---curve lifting, implicit Tonelli--Shanks, odd-Sylow filtering, null-cone self-reduction, and Pohlig--Hellman extraction---is unconditional; heuristics enter only in bounding the expected time of the offline search for a smooth auxiliary curve.
+For $x > e$, $a \in [0,1]$, and $c \ge 0$, define
+\[
+  \Lsub{x}{a}{c} = \exp\bigl((c + o(1))(\ln x)^a (\ln\ln x)^{1-a}\bigr),
+\]
+and set $X = \ln r$ and $L_r = X^{1/3}(\ln X)^{2/3}$, so that $\Lsub{r}{1/3}{c} = \exp((c+o(1))L_r)$. For an integer $n \ge 2$, let $P^+(n)$ and $P^-(n)$ denote its largest and smallest prime divisors, $\Psi(x,y) = \#\{n \le x : P^+(n) \le y\}$, and $\Theta(x, y, z) = \#\{n \le x : z < P^-(n) \le P^+(n) \le y\}$. We write $\tO(g)$ for $O\bigl(g \cdot \poly(\log(3 + g))\bigr)$. Our asymptotic runtime bounds use three standard analytic heuristics:
+
+\begin{heuristic}[Hasse-Interval Smoothness \textbf{(H1)}]
+\label{heur:H1}
+For uniform $\lambda \in \F_r \setminus \{0,1\}$, $N = \#E_\lambda(\F_r) \in [r+1-2\sqrt{r}, r+1+2\sqrt{r}]$ obeys the same $B$-smoothness and $(B_1, B_2]$-smooth--rough asymptotics (up to $1+o(1)$ in the exponent) as a uniform integer in $[1, r]$ at $B, B_1, B_2 = L_r[2/3, \beta]$~\cite{Lenstra87,MaurerWolf99}.
+\end{heuristic}
+
+\begin{heuristic}[ECM Smoothness Detection \textbf{(H2)}]
+\label{heur:H2}
+Lenstra's elliptic-curve method~\cite{Lenstra87} extracts every prime divisor $q \le B$ of $N \le 2r$ in expected time $\Lsub{B}{1/2}{\sqrt{2}}$, validating Pomerance's continuous early-abort schedule~\cite{Pomerance82,BernsteinLange14}.
+\end{heuristic}
+
+\begin{heuristic}[GNFS and Batch-GNFS Factoring \textbf{(H3)}]
+\label{heur:H3}
+The General Number Field Sieve (resp.\ Coppersmith's multiple-number-field sieve and shared-rational batch GNFS~\cite{Coppersmith93}) factors integers near $C$ in expected time $\Lsub{C}{1/3}{c_{\mathrm{fac}}}$ with $c_{\mathrm{GNFS}} = (64/9)^{1/3}$ (resp.\ $c_{\mathrm{Cop}} = (92 + 26\sqrt{13})^{1/3}/3$, and the batch exponent $T(\lambda)$ of Theorem~\ref{thm:batchgnfs}).
+\end{heuristic}
+
+Theorem~\ref{thm:main}(a) and Corollary~\ref{cor:bulgaru} use only Heuristics~\ref{heur:H1} and~\ref{heur:H2}; Heuristic~\ref{heur:H3} enters only when $c_1 < c_{\mathrm{batch}}$.
+
+\section{Implicit Arithmetic and Pure-Characteristic Inner Solvers}
+\label{sec:implicit}
+
+A black-box group $G = \langle g \rangle$ of prime order $r > 3$ equipped with equality testing and $\mathcal{O}_{\mathrm{CDH}}(g^a, g^b) = g^{ab}$ acts as an implicit copy of the prime field $\F_r$: group multiplication adds exponents modulo $r$, while $\mathcal{O}_{\mathrm{CDH}}$ multiplies them. Throughout, we write $\enc{a} = g^a \in G$ for the implicit encoding of $a \in \F_r$.
+
+\subsection{Implicit Field Arithmetic and Curve Lifting}
+\label{sec:lifting}
+
+In the encoding $\enc{\cdot}$, $\F_r$-linear operations require no oracle calls, whereas nonlinear operations query $\mathcal{O}_{\mathrm{CDH}}$:
+\begin{itemize}[leftmargin=*]
+\item \emph{Linear operations (zero CDH queries):} Addition $\enc{a+b} = \enc{a}\cdot\enc{b}$, negation $\enc{-a} = \enc{a}^{-1}$, and multiplication by an explicit scalar $c \in \F_r$ via $\enc{ca} = \enc{a}^c$ use zero CDH queries and $O(\log r)$ group operations ($O(M^2\log r)$ for $r^k$-power Frobenius on $\F_{r^M} = \F_r[\alpha]/(f(\alpha))$).
+\item \emph{Multiplicative operations:} Multiplication $\enc{ab} = \mathcal{O}_{\mathrm{CDH}}(\enc{a}, \enc{b})$ uses $1$ CDH query in $\F_r$ ($O(M^{\log_2 3})$ in $\F_{r^M}$). Inversion $\enc{a^{-1}} = \enc{a^{r-2}}$ uses at most $2\log_2 r$ CDH queries ($O(M^{\log_2 3}\log M + \log r)$ in $\F_{r^M}$ via Itoh--Tsujii).
+\item \emph{Deterministic implicit Tonelli--Shanks:} Write $r - 1 = 2^S Q_0$ ($Q_0$ odd) and fix the least quadratic non-residue $z \in \F_r^\times$ in the clear. Testing $\enc{a^{(r-1)/2}} \stackrel{?}{=} \enc{1}$ and computing $\enc{\sqrt{a}}$ run entirely in the exponent: each loop squares $\enc{t}$ via $\mathcal{O}_{\mathrm{CDH}}$ and updates $(\enc{t}, \enc{R})$ by explicit powers of $c_0 = z^{Q_0} \bmod r$ via zero-CDH scalar exponentiation, using $O(\log^2 r)$ CDH queries in the worst case.
+\end{itemize}
+
+To lift $T = \enc{x}$ onto an auxiliary elliptic curve over $\F_r$, we use the Legendre family $E_\lambda : y^2 = x(x - 1)(x - \lambda)$ ($\lambda \in \F_r \setminus \{0,1\}$), encoding points in Jacobian coordinates $(\enc{X} : \enc{Y} : \enc{Z}) \in G^3$ with $\enc{Z} = \enc{0}$ at $\mathcal{O}$. Testing shifts $\delta = 0, 1, 2, \dots$ until $X = x + \delta$ makes $R_\delta = X(X-1)(X-\lambda)$ a nonzero square in $\F_r^\times$ (expected $2$ trials; $\enc{R_\delta} = \enc{0}$ reveals $X \in \{0,1,\lambda\}$ directly) yields $\enc{Q} = (\enc{X} : \enc{Y} : \enc{1})$ for some $Q \in E_\lambda(\F_r)$ in $O(\log^2 r)$ CDH queries. When $N = \#E_\lambda(\F_r) = 2^{e_0}\prod_{i=1}^m q_i^{e_i}$ has cyclic odd Sylow subgroups, Pohlig--Hellman splits into:
+\begin{enumerate}[leftmargin=*]
+\item \emph{$2$-Sylow subgroup:} Every Legendre curve satisfies $E_\lambda(\F_r)[2] \cong (\Z/2\Z)^2$, so $E_\lambda(\F_r)[2^\infty] \cong \Z/2^{a_0}\Z \times \Z/2^{b_0}\Z$ ($a_0 + b_0 = e_0$). Projecting $\enc{Q_2} = [N/2^{e_0}]\enc{Q}$ and peeling $2$-adic bits against the four explicit points of $E_\lambda(\F_r)[2]$ recovers $Q_2$ in $O(e_0^2) = O(\log^2 r)$ implicit curve operations.
+\item \emph{Odd Sylow subgroups:} For each odd $q^e \parallel N$ with explicit generator $P \in E_\lambda(\F_r)[q^e]$ and $P_q = [q^{e-1}]P$, projecting $\enc{W} = [N/q^e]\enc{Q}$ and peeling $q$-adic digits $d = \sum_{j=0}^{e-1} d_j q^j \bmod q^e$ via $\enc{U_j} = [q^{e-1-j}]\bigl(\enc{W} \ominus \enc{[\sum_{i<j} d_i q^i]P}\bigr)$ reduces recovery of $Q_q = [d]P$ to $e$ prime-order instances asking for $d_j \in \Z/q\Z$ from an implicit encoding of $[d_j]P_q \in \langle P_q \rangle$.
+\end{enumerate}
+
+\subsection{Pure-Characteristic Inner Solvers}
+\label{sec:inner}
+
+Over an explicit field $\F_r$, elements can be lifted to $\Z$ or $\C$ for lattice rounding or complex-analytic evaluation, as in~\cite{Zhang26,Kiltz26,Wu26}. Inside a black-box group $G$, elements are accessible only as $\enc{a} = g^a$: ring operations over $\F_{r^M}$ and zero tests $\enc{a} \stackrel{?}{=} \enc{0}$ are available, whereas archimedean ordering and bit extraction are not. Any inner ECDLP solver executed inside $\enc{\F_r}$ must therefore be an algebraic circuit in characteristic $r$.
+
+\begin{definition}[Pure-Characteristic-$r$ Inner ECDLP Solver]
+\label{def:inner}
+A randomized algorithm $\mathcal{A}$ is a \emph{pure-characteristic-$r$ inner ECDLP solver of constant $c_1 \ge 0$} if, given a prime $r > 3$, a curve $E/\F_r$, an explicit point $P_q \in E(\F_r)$ of odd prime order $q$, and an implicit point $\enc{U}$ with $U = [d_q]P_q$ for uniform $d_q \in \Z/q\Z$, $\mathcal{A}$ outputs $d_q$ with probability at least $1 - 2/q$ using at most $\Lsub{q}{1/2}{c_1}\cdot\poly(\log r)$ ring operations and equality tests on implicit elements of $\F_r$ and clear bit operations.
+\end{definition}
+
+Each implicit $\F_r$-multiplication uses $1$ CDH query and each linear step uses $O(\log r)$ group operations, so $\mathcal{A}$ runs in $G$ using at most $\Lsub{q}{1/2}{c_1}\cdot\poly(\log r)$ time and CDH queries; the $2/q$ error allowance accommodates the isotropic null cone (Lemma~\ref{lem:nullcone}). Bulgaru~\cite{Bulgaru26b} constructed a pure-characteristic formal theta-doubling ECDLP algorithm over finite extensions of the base field without complex embeddings or CRT lifts, achieving subexponential complexity $\Lsub{q}{1/2}{c_1}$ for an explicit constant $c_1 > 0$ (Table~\ref{tab:spectrum}) via finite-field arithmetic and zero tests over extensions of $\poly(\log q)$ degree, thereby satisfying Definition~\ref{def:inner}. Any reduction in pure-characteristic $c_1$---for example via balanced-ternary $L^{\log_3 2}$ formal-theta leaf sharing~\cite{BotrelSubgroupCDH26}---directly lowers the uniform $L_r[1/3]$ exponent through Theorem~\ref{thm:main}.
+
+\subsection{Cyclic Odd-Sylow Filtering and Null-Cone Self-Reduction}
+\label{sec:soundness}
+
+Coupling Legendre search with four-square isotropic inner solvers encounters two algebraic degeneracies---non-cyclic odd Sylow subgroups when $q \mid (r-1)$, and singular projections of the isotropic plane---both bounded unconditionally below.
+
+\begin{lemma}[Cyclic Odd-Sylow Filter on the Legendre Family]
+\label{lem:sylow}
+Let $r > 3$ be prime. For $\lambda$ chosen uniformly from $\F_r \setminus \{0,1\}$, the probability that $E_\lambda(\F_r)$ has a non-cyclic odd Sylow subgroup---equivalently, $E_\lambda[q] \subset E_\lambda(\F_r)$ for some odd prime $q \mid (r-1)$---satisfies
+\[
+  \Pr_{\lambda \in \F_r \setminus \{0,1\}}\!\bigl(\exists\, q \ge 3 \text{ prime} : E_\lambda[q] \subset E_\lambda(\F_r)\bigr)
+  \;\le\; \sum_{\substack{q \ge 3 \text{ prime} \\ q \mid (r-1)}} \frac{1}{q(q^2 - 1)} + O\!\left(\frac{\log r}{\sqrt{r}}\right)
+  \;<\; 0.055 + o(1).
+\]
+\end{lemma}
+
+\begin{proof}
+An odd Sylow subgroup $E_\lambda(\F_r)[q^\infty]$ is non-cyclic iff $E_\lambda[q] \subset E_\lambda(\F_r)$, which by Weil pairing equivariance $e_q(F_\lambda P, F_\lambda Q) = e_q(P,Q)^r$ requires $q \mid (r-1)$. Fix an odd prime $q \mid (r-1)$, put $D_q = |\SL_2(\F_q)| = q(q^2-1)$, fix a primitive $\zeta_q \in \mu_q(\F_r)$, and consider over $U = \PP^1_{\F_r} \setminus \{0,1,\infty\}$ the finite \'etale symplectic-basis cover
+\[
+  V_q = \bigl\{(\lambda, P, Q) : \lambda \in U,\; P, Q \in E_\lambda[q],\; e_q(P,Q) = \zeta_q\bigr\} \longrightarrow U.
+\]
+(Unlike the modular quotient $V_q / \{\pm I\} \simeq Y(2q)$, which identifies $(P,Q)$ with $(-P,-Q)$ and detects $F_\lambda \in \{\pm I\}$~\cite{Howe93}, $V_q$ detects $F_\lambda = I$ alone.) Since $\SL_2(\F_q)$ acts simply transitively on geometric fibers, $\deg(V_q/U) = D_q$, and $\#V_q(\F_r)_\lambda$ equals $D_q$ if $E_\lambda[q] \subset E_\lambda(\F_r)$ and $0$ otherwise, so $\#\{\lambda \in U(\F_r) : E_\lambda[q] \subset E_\lambda(\F_r)\} = \#V_q(\F_r)/D_q$.
+
+Because $r > 3$ is prime and $q \mid (r-1)$ is odd, $\gcd(r, 2q) = 1$, so ramification above $\{0,1,\infty\}$ is tame with geometric inertia generators satisfying $M_0 M_1 M_\infty = I$ in $\SL_2(\F_q)$. From $\Delta = 16\lambda^2(1-\lambda)^2$ and $c_4 = 16(\lambda^2-\lambda+1)$, $E_\lambda$ has multiplicative reduction of type $I_2$ at $0$ and $1$ (unipotent transvections $M_0, M_1$ of order $q$ and trace $+2$) and, via $s = 1/\lambda$ and $(x,y) = (s^{-2}X, s^{-3}Y)$, type $I_2^*$ with $v_s(\Delta) = 8, v_s(c_4) = 2$ at $\infty$ (negative unipotent $M_\infty$ of order $2q$ and trace $-2$). If $M_0, M_1$ shared a fixed line, $M_0 M_1 = M_\infty^{-1}$ would have trace $+2 \neq -2$ in $\F_q$. Along their distinct fixed lines, $M_0 = \bigl(\begin{smallmatrix} 1 & a \\ 0 & 1 \end{smallmatrix}\bigr)$ and $M_1 = \bigl(\begin{smallmatrix} 1 & 0 \\ b & 1 \end{smallmatrix}\bigr)$ satisfy $2 + ab = \mathrm{tr}(M_0 M_1) = -2$; up to $\mathrm{GL}_2(\F_q)$-conjugation, $(M_0, M_1) = \bigl(\begin{smallmatrix} 1 & 2 \\ 0 & 1 \end{smallmatrix}\bigr), \bigl(\begin{smallmatrix} 1 & 0 \\ -2 & 1 \end{smallmatrix}\bigr)$ is the mod-$q$ reduction of $\Gamma(2) \le \SL_2(\Z)$, which surjects onto $\SL_2(\F_q)$ for odd $q$. Hence $V_q$ is geometrically irreducible.
+
+Because $\SL_2(\F_q)$ acts freely on fibers, the smooth compactification $C_q$ of $V_q$ has uniform ramification indices $q, q, 2q$ above $0, 1, \infty$ (with $D_q/q, D_q/q, D_q/(2q)$ geometric cusps), so Riemann--Hurwitz yields
+\[
+  2g(C_q) - 2 = -2D_q + 2D_q\!\left(1 - \frac{1}{q}\right) + D_q\!\left(1 - \frac{1}{2q}\right) = D_q\!\left(1 - \frac{5}{2q}\right),
+  \quad
+  g(C_q) = 1 + \frac{(q^2-1)(2q-5)}{4}.
+\]
+By Hasse--Weil, $|\#C_q(\F_r) - (r+1)| \le 2g(C_q)\sqrt{r}$; removing at most $\frac{5D_q}{2q}$ cusps and dividing by $D_q$ gives
+\[
+  \left|\#\{\lambda \in U(\F_r) : E_\lambda[q] \subset E_\lambda(\F_r)\} - \frac{r+1}{D_q}\right|
+  \;\le\; \left(1 - \frac{5}{2q} + \frac{2}{D_q}\right)\!\sqrt{r} + \frac{5}{2q}
+  \;\le\; \sqrt{r} + \frac{5}{6}
+\]
+uniformly in $q$. Summing over the $\omega(r-1) \le \log_2 r$ odd primes $q \mid (r-1)$ and dividing by $r - 2$ gives the result, since $\sum_{q \ge 3} \frac{1}{q(q^2-1)} \le \sum_{3 \le q \le 47} \frac{1}{q^3-q} + \frac{1}{2\cdot 47\cdot 48} < 0.055$.
+\end{proof}
+
+Under Heuristic~\ref{heur:H1}, conditioning on $B$-smoothness at $B = L_r[2/3]$ tilts the local density of $q^2 \mid N$ by $(q^2)^{O(\ln\ln r / \ln B)}$, which is $1 + o(1)$ for fixed $q$ and dominated by $1/q^3$ across $q \le B$, so rejecting non-cyclic odd Sylow subgroups discards at most a $0.055 + o(1)$ fraction of smooth curves.
+
+Next, in four-square isotropic reductions~\cite{Zhang26,Kiltz26,Bulgaru26b}, fix $(a,b) \in \F_q^2$ with $a^2 + b^2 \equiv -1 \pmod q$ and associate to $d_q \in \F_q$ the isotropic plane $V_{d_q} = \Span_{\F_q}(w_1, w_2) \subset \F_q^4$ spanned by
+\begin{equation}
+\label{eq:w1w2}
+  w_1 = (1,\; a - b d_q,\; b + a d_q,\; -d_q), \qquad
+  w_2 = (d_q,\; -(b + a d_q),\; a - b d_q,\; 1).
+\end{equation}
+Row-reducing $V_{d_q}$ into graph form over coordinates $(1,4)$ inverts $\det\bigl(\begin{smallmatrix} 1 & -d_q \\ d_q & 1 \end{smallmatrix}\bigr) = 1 + d_q^2$ in $\F_q$.
+
+\begin{lemma}[$2/q$ Null-Cone Degeneracy and Self-Reduction]
+\label{lem:nullcone}
+Let $q$ be an odd prime and $V_{d_q} = \Span_{\F_q}(w_1, w_2)$ be as in~\eqref{eq:w1w2}. Projection of $V_{d_q}$ onto coordinates $(1,4)$ is singular if and only if $d_q^2 \equiv -1 \pmod q$ ($2$ roots for $q \equiv 1 \pmod 4$, and $0$ for $q \equiv 3 \pmod 4$), in which case $V_{d_q}$ splits as the direct sum
+\[
+  V_{d_q} = \Span_{\F_q}\bigl((d_q, 0, 0, 1)\bigr) \oplus \Span_{\F_q}\bigl((0, -(b + a d_q), a - b d_q, 0)\bigr).
+\]
+Shifting $\enc{U'} = \enc{U} \oplus \enc{[s]P_q}$ by independent uniform scalars $s \in \Z/q\Z$ and returning $d_q = (d'_q - s) \bmod q$ reduces the failure probability of any solver satisfying Definition~\ref{def:inner} to at most $(2/q)^k$ after $k$ trials.
+\end{lemma}
+
+\begin{proof}
+Form the linear combinations $u_\pm = w_2 \pm d_q w_1 \in V_{d_q}$:
+\begin{align*}
+  u_+ &= \bigl(2d_q,\; -b(1+d_q^2),\; a(1+d_q^2),\; 1-d_q^2\bigr), \\
+  u_- &= \bigl(0,\; -(b+ad_q) - d_q(a-bd_q),\; (a-bd_q) - d_q(b+ad_q),\; 1+d_q^2\bigr).
+\end{align*}
+If $1 + d_q^2 \not\equiv 0 \pmod q$, projection onto coordinates $(1,4)$ is invertible and no direct-sum split exists. If $d_q^2 \equiv -1 \pmod q$, then $\frac{1}{2}u_+ = (d_q, 0, 0, 1)$ and $\frac{1}{2}u_- = (0, -(b+ad_q), a-bd_q, 0)$, which is nonzero because $a \equiv bd_q \pmod q$ would imply $a^2 + b^2 \equiv b^2(d_q^2+1) \equiv 0 \not\equiv -1 \pmod q$. Each uniform shift $s \in \Z/q\Z$ makes $d'_q = (d_q + s) \bmod q$ uniform on $\Z/q\Z$, failing with probability at most $2/q$.
+\end{proof}
+
+\section{Early-Abort Cofactor Splitting and Batch Factoring}
+\label{sec:variational}
+
+Replacing $O(q^{1/2})$ BSGS on prime-order subgroups of $E_\lambda(\F_r)$ by a pure-characteristic-$r$ inner solver of complexity $\Lsub{q}{1/2}{c_1}$ raises the affordable smoothness bound of $N = \#E_\lambda(\F_r)$ from $L_r[1/2]$ to $B = L_r[2/3, \beta]$, where smooth curve orders occur with probability $L_r[1/3]$ rather than $L_r[1/2]$. Crucially, the entire search for $E_\lambda$ takes place offline over $\F_r$ in the clear and makes zero queries to $\mathcal{O}_{\mathrm{CDH}}$. Algorithms~1 and~2 specify the offline curve selection and the online implicit DLP reduction.
+
+\begin{figure}[t]
+\hrule\vspace{3pt}
+\textbf{Algorithm 1.} Offline auxiliary curve selection (zero CDH queries).
+\vspace{2pt}\hrule\vspace{4pt}
+\small
+\textbf{Input:} Prime $r > 3$; smoothness bounds $B_1 \le B_2$; cofactor bound $r^\theta$ ($\theta \in [0,1)$); batch target $K \ge 1$.\\
+\textbf{Output:} Parameter $\lambda \in \F_r \setminus \{0,1\}$ and prime-power factorization $N = \#E_\lambda(\F_r) = 2^{e_0}\prod_{i=1}^m q_i^{e_i}$ with $q_i \le B_2$ and cyclic odd Sylow subgroups.
+\begin{enumerate}[leftmargin=1.5em,label=\arabic*.]
+\item \emph{Stage 1 (SEA + early-abort ECM):} Set $\mathcal{S} \leftarrow \emptyset$. While $|\mathcal{S}| < K$: sample $\lambda \leftarrow \F_r \setminus \{0,1\}$, compute $N = \#E_\lambda(\F_r)$ via SEA~\cite{Schoof95}, and run continuous early-abort ECM up to $B_1$ (aborting by the schedule of Lemma~\ref{lem:eaecm}) to extract the $B_1$-smooth part $S$ and cofactor $C = N/S$; if $C \le r^\theta$, append $(\lambda, S, C)$ to $\mathcal{S}$.
+\item \emph{Stage 2 (Batch cofactor splitting):} If $\theta = 0$, select $(\lambda, S, 1) \in \mathcal{S}$. Otherwise, bucket $\{C > 1 : (\lambda, S, C) \in \mathcal{S}\}$ dyadically and run shared-rational batch GNFS (Section~\ref{sec:batchgnfs}) to find a survivor with $P^+(C) \le B_2$; if none exists, return to Step~1.
+\item \emph{Odd-Sylow check (Lemma~\ref{lem:sylow}):} Verify in $\F_r$ that $E_\lambda(\F_r)[q_i^\infty]$ is cyclic for every odd $q_i^{e_i} \parallel N$ with $e_i \ge 2$ by finding $R \in E_\lambda(\F_r)$ with $[N/q_i]R \neq \mathcal{O}$ (else return to Step~1), and return $\lambda$ and $N = 2^{e_0}\prod_{i=1}^m q_i^{e_i}$.
+\end{enumerate}
+\vspace{2pt}\hrule
+\end{figure}
+
+\begin{figure}[t]
+\hrule\vspace{3pt}
+\textbf{Algorithm 2.} Implicit DLP reduction via an auxiliary Legendre curve.
+\vspace{2pt}\hrule\vspace{4pt}
+\small
+\textbf{Input:} Cyclic group $G = \langle g \rangle$ of prime order $r > 3$; target $T = g^x \in G$; oracle $\mathcal{O}_{\mathrm{CDH}}$; Legendre curve $E_\lambda/\F_r$ of factored $B_2$-smooth order $N = 2^{e_0}\prod_{i=1}^m q_i^{e_i}$ from Algorithm~1; pure-characteristic-$r$ inner solver $\mathcal{A}$ (Definition~\ref{def:inner}).\\
+\textbf{Output:} Discrete logarithm $x \in \Z/r\Z$ satisfying $g^x = T$.
+\begin{enumerate}[leftmargin=1.5em,label=\arabic*.]
+\item \emph{Implicit curve lift:} For $\delta = 0, 1, \dots$, set $\enc{X} = T \cdot g^\delta$ and $\enc{R_\delta} = \enc{X(X-1)(X-\lambda)}$ via $\mathcal{O}_{\mathrm{CDH}}$. If $\enc{R_\delta} = \enc{0}$, find $X \in \{0,1,\lambda\}$ by equality testing and return $(X - \delta) \bmod r$. Stop at the first $\delta$ with $\enc{R_\delta^{(r-1)/2}} = \enc{1}$, extract $\enc{Y} = \enc{\sqrt{R_\delta}}$ via implicit Tonelli--Shanks, and set $\enc{Q} = (\enc{X} : \enc{Y} : \enc{1})$.
+\item \emph{$2$-Sylow component:} Set $\enc{Q_2} = [N/2^{e_0}]\enc{Q}$ and recover $Q_2 \in E_\lambda(\F_r)[2^\infty]$ bit-by-bit against $E_\lambda(\F_r)[2]$.
+\item \emph{Odd Sylow components:} For each odd $q^e \parallel N$, fix a generator $P \in E_\lambda(\F_r)[q^e]$, set $P_q = [q^{e-1}]P$, $\enc{W} = [N/q^e]\enc{Q}$, and $d \leftarrow 0$. For $j = 0, \dots, e-1$: compute $\enc{U_j} = [q^{e-1-j}](\enc{W} \ominus \enc{[d]P})$, sample $s \leftarrow \Z/q\Z$, set $\enc{U'_j} = \enc{U_j} \oplus \enc{[s]P_q}$, run $d' \leftarrow \mathcal{A}(E_\lambda, P_q, \enc{U'_j})$ (retrying with fresh $s$ if $\enc{[d']P_q} \neq \enc{U'_j}$), and update $d \leftarrow d + ((d' - s) \bmod q) q^j$. Set $Q_q = [d]P$.
+\item \emph{CRT reconstruction:} With $c_2 = (N/2^{e_0})^{-1} \bmod 2^{e_0}$ and $c_{q_i} = (N/q_i^{e_i})^{-1} \bmod q_i^{e_i}$, compute $Q = [c_2]Q_2 + \sum_{i=1}^m [c_{q_i}]Q_{q_i} \in E_\lambda(\F_r)$ in the clear and return $x = (x(Q) - \delta) \bmod r$.
+\end{enumerate}
+\vspace{2pt}\hrule
+\end{figure}
+
+\subsection{Smooth--Rough Conditioning}
+\label{sec:smoothrough}
+
+In the two-stage search ($\theta > 0$), Stage~1 strips all prime factors up to $B_1$ and retains cofactors $C \le r^\theta$ whose prime divisors are strictly greater than $B_1$; Stage~2 succeeds when such a $B_1$-rough cofactor is also $B_2$-smooth. The following lemma shows that conditioning on $P^-(C) > B_1$ does not degrade the leading $B_2$-smoothness exponent of $C$.
+
+\begin{lemma}[Two-Parameter Smooth--Rough Density]
+\label{lem:smoothrough}
+Fix $\theta \in (0, 1)$, set $x = r^\theta$, and let $z = B_1 = \Lsub{r}{2/3}{\beta_1}$ with $\beta_1 > 0$.
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item \emph{Fixed-ratio regime ($c_1 > 0$):} For $y = B_2 = \Lsub{r}{2/3}{\beta_2}$ with $\beta_2 > \beta_1$, $-\ln(\Theta(x, y, z)/x) = \frac{\theta}{3\beta_2} L_r(1 + o(1))$, matching $\Psi(x,y)/x$ to leading order.
+\item \emph{Super-$L[2/3]$ regime ($c_1 = 0$):} For $y = B_2 = \exp\bigl(X^{2/3}(\ln X)^{1+\delta}\bigr)$ with fixed $\delta > 0$, one has $-\ln(\Theta(x, y, z)/x) \le \theta X^{1/3}(\ln X)^{-\delta}(1 + o(1)) = o(L_r)$, so $K = x/\Theta(x, y, z) = \Lsub{r}{1/3}{0}$.
+\item \emph{Cofactor localization:} For $N = S \cdot C$ with $P^+(S) \le B_1 < P^-(C) \le P^+(C) \le B_2$ and $C \le r^\theta$, the joint density over $\tau = \ln C/\ln r \in [0,\theta]$ concentrates at $\tau = \theta$, so $C = r^{\theta - o(1)}$ without double-counting.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For~(a), set $u_2 = \frac{\ln x}{\ln y} = \frac{\theta}{\beta_2}(X/\ln X)^{1/3}$ and $\alpha = \frac{\ln z}{\ln y} = \frac{\beta_1}{\beta_2} \in (0,1)$. In the saddle-point method~\cite{HildebrandTenenbaum86,Saias92} for $\zeta(s; y, z) = \prod_{z < p \le y}(1 - p^{-s})^{-1}$, the unrestricted saddle point $s = 1 - \xi/\ln y$ has $\xi = \ln(u_2 \ln u_2) + O\!\left(\frac{\ln\ln u_2}{\ln u_2}\right)$, so $e^{\alpha\xi} = (u_2\ln u_2)^\alpha(1+o(1))$. By partial summation and the prime number theorem, removing $p \le y^\alpha$ changes $\ln\zeta$ by
+\[
+  \sum_{p \le y^\alpha} p^{-s}
+  = \int_0^\alpha \frac{e^{\xi t} - 1}{t}\,dt + O(\ln\ln y)
+  = O\!\left(\frac{e^{\alpha\xi}}{\xi}\right)
+  = O\!\left(\frac{(u_2\ln u_2)^\alpha}{\ln u_2}\right)
+  = o(u_2 \ln u_2)
+\]
+as $\alpha < 1$, and $\sum_{p \le y^\alpha} (\ln p)p^{-s} = O(e^{\alpha\xi}\ln y / \xi) = o(\ln x)$, leaving $\ln(\Theta(x,y,z)/x) = -u_2\ln u_2\,(1+o(1)) = -\frac{\theta}{3\beta_2} L_r(1+o(1))$ unchanged~\cite{Saias92}.
+
+For~(b), put $u_2 = (\ln x)/(\ln y) = \theta X^{1/3}(\ln X)^{-1-\delta}$ and $k = \lceil u_2 \rceil + 1$. Any product $n = p_1 \cdots p_k$ of $k$ distinct primes in $(x^{1/k}/2, x^{1/k}]$ satisfies $n \le x$ and $z < P^-(n) \le P^+(n) < y$ for large $r$. By the prime number theorem, that dyadic interval contains $\pi_k \sim x^{1/k}/(2\ln(x^{1/k}))$ primes, whence
+\[
+  \frac{\Theta(x,y,z)}{x} \;\ge\; \frac{1}{x}\binom{\pi_k}{k} \;\ge\; \frac{1}{x}\left(\frac{\pi_k}{k}\right)^k = \exp\!\bigl(-k\ln(2k\ln(x^{1/k})) + O(k)\bigr).
+\]
+Substituting $\ln(2k\ln(x^{1/k})) = \ln X + O(1)$ gives $-\ln(\Theta(x,y,z)/x) \le \theta X^{1/3}(\ln X)^{-\delta}(1+o(1)) = o(L_r)$.
+
+For~(c), at $C \in [r^\tau, 2r^\tau]$ the negative log-density $\bigl(\frac{1-\tau}{3\beta_1} + \frac{\tau}{3\beta_2}\bigr) L_r(1+o(1))$ strictly decreases on $[0,\theta]$ since $\beta_2 > \beta_1$, attaining its unique minimum at $\tau = \theta$.
+\end{proof}
+
+\subsection{Variational Complexity Analysis}
+\label{sec:variational_proof}
+
+Rather than testing each candidate curve order $N$ all the way to $B_1$ before discarding rough candidates, continuous early-abort ECM~\cite{Pomerance82} aborts curves that fail to accumulate smooth factors fast enough along a continuous schedule $B(\alpha) = \Lsub{r}{2/3}{\alpha\beta_1}$. We first determine the optimal abort schedule and then balance Stage~1, Stage~2, and the online inner solver.
+
+\begin{lemma}[Continuous Early-Abort ECM Integral]
+\label{lem:eaecm}
+Fix $\theta \in [0,1)$ and $\beta_1 > 0$, and put $s_1 = \sqrt{4\beta_1/3}$. Under Heuristics~\ref{heur:H1} and~\ref{heur:H2}, the minimum expected work to obtain one Legendre curve $E_\lambda/\F_r$ whose order $N$ leaves a $B_1$-rough cofactor $C \le r^\theta$ ($B_1 = \Lsub{r}{2/3}{\beta_1}$) via continuous early-abort ECM is $\Lsub{r}{1/3}{M_1(\theta, \beta_1)}$, where
+\begin{equation}
+\label{eq:ea_cost}
+  M_1(\theta, \beta_1) =
+  \begin{cases}
+    \dfrac{1-\theta}{3\beta_1} + \dfrac{2}{3} s_1 & \text{if } \dfrac{1-\theta}{3\beta_1} \ge \dfrac{1}{3} s_1, \\[6pt]
+    \left(\dfrac{4}{3}(1-\theta)\right)^{1/3} & \text{if } \dfrac{1-\theta}{3\beta_1} < \dfrac{1}{3} s_1,
+  \end{cases}
+\end{equation}
+with unconstrained minimum $M_1^*(\theta) = \bigl(\frac{4}{3}(1-\theta)\bigr)^{1/3}$ at $\beta_1^*(\theta) = (3/4)^{1/3}(1-\theta)^{2/3}$.
+\end{lemma}
+
+\begin{proof}
+Set $B(\alpha) = \Lsub{r}{2/3}{\alpha\beta_1}$ for $\alpha \in (0, 1]$, and let $dF(\alpha) \ge 0$ denote the fraction of $\ln r$ stripped in $(B(\alpha), B(\alpha + d\alpha)]$, subject to $\int_0^1 dF(\alpha) = 1 - \theta$. Under Heuristic~\ref{heur:H1}, survival from stage $\alpha$ to $1$ occurs with probability $\exp(-g(\alpha)L_r(1+o(1)))$, where the cumulative hazard $g(\alpha)$ satisfies $g(1) = 0$ and, via integration by parts~\cite{Pomerance82},
+\[
+  g(\alpha) = \int_\alpha^1 \frac{dF(t)}{3 t \beta_1}, \qquad
+  1 - \theta = 3\beta_1 \int_0^1 g(\alpha)\,d\alpha.
+\]
+Since ECM up to $B(\alpha)$ costs $\Lsub{B(\alpha)}{1/2}{\sqrt{2}} = \exp(s_1\sqrt{\alpha}\,L_r)$ under Heuristic~\ref{heur:H2}, capping stage-$\alpha$ work per survivor at $\exp(M_1 L_r)$ sets $g(\alpha) = \max(0, M_1 - s_1\sqrt{\alpha})$. Integrating over $[0,1]$ when $M_1 \ge s_1$ gives $1 - \theta = 3\beta_1(M_1 - \frac{2}{3}s_1)$, and integrating over $[0, (M_1/s_1)^2]$ when $M_1 < s_1$ gives $1 - \theta = \frac{3}{4}M_1^3$, yielding~\eqref{eq:ea_cost}.
+\end{proof}
+
+Across $K = \exp(\kappa L_r)$ Stage-1 survivors, Algorithm~1 performs $\exp((\kappa + M_1)L_r) \le \Lsub{r}{1/3}{M^*}$ SEA point counts of $\tO(\log^4 r) = \Lsub{r}{1/3}{0}$ bit operations and zero CDH queries; Algorithm~2 performs $O(\log^2 r) + \Lsub{B_2}{1/2}{c_1}\cdot\poly(\log r)$ CDH queries.
+
+\begin{theorem}[{Uniform $L_r[1/3]$ Reduction from DLP to CDH}]
+\label{thm:main}
+Let $G = \langle g \rangle$ be a cyclic group of prime order $r > 3$ with CDH oracle $\mathcal{O}_{\mathrm{CDH}}$, and suppose there exists a pure-characteristic-$r$ inner ECDLP solver of constant $c_1 \ge 0$ (Definition~\ref{def:inner}).
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item \emph{Pure early-abort ECM ($\theta = 0$):} Under Heuristics~\ref{heur:H1} and~\ref{heur:H2}, Algorithms~1 and~2 with $\theta = 0$ solve DLP in $G$ uniformly in expected time and CDH query complexity $\Lsub{r}{1/3}{M_0(c_1)}$, where
+\begin{equation}
+\label{eq:M0}
+  M_0(c_1) =
+  \begin{cases}
+    (4/3)^{1/3} & \text{if } 0 \le c_1 \le \sqrt{2}, \\[3pt]
+    (2/9)^{1/3}\, c_1 \bigl(c_1 - \tfrac{2\sqrt{2}}{3}\bigr)^{-1/3} & \text{if } c_1 > \sqrt{2}.
+  \end{cases}
+\end{equation}
+\item \emph{Hybrid early-abort ECM with batch cofactor splitting:} Define the exact algebraic thresholds
+\[
+  c_{\mathrm{ind}} = \frac{17\sqrt{2}}{16}, \qquad
+  c_{\mathrm{batch}} = \frac{\sqrt{2}}{2} + \frac{\sqrt{6}}{3}.
+\]
+Under Heuristics~\ref{heur:H1}--\ref{heur:H3}, Algorithms~1 and~2 solve DLP in $G$ uniformly in expected time $\Lsub{r}{1/3}{M^*(c_1)}$, where $M^*(c_1) = M_0(c_1)$ for $c_1 \ge c_{\mathrm{batch}}$ and $M^*(c_1) < M_0(c_1)$ for all $0 \le c_1 < c_{\mathrm{batch}}$. With independent GNFS in Stage~2 ($c_{\mathrm{fac}} = (64/9)^{1/3}$), cofactor splitting activates at $c_{\mathrm{ind}} < c_{\mathrm{batch}}$ with constant optimal exponent $\theta^* = 3/19$ on $[0, c_{\mathrm{ind}}]$, where $M_{\mathrm{ind}}(c_1)$ is the unique positive root of
+\begin{equation}
+\label{eq:ind_cubic}
+  M^3 - \left(\frac{64}{57}\right)^{1/3} M^2 - \frac{2}{57}\,c_1^2 = 0,
+\end{equation}
+and $M^*(c_1) < M_{\mathrm{ind}}(c_1)$ for all $0 < c_1 < c_{\mathrm{batch}}$. As $c_1 \to 0$, $M^*(0) = \bigl(\frac{3}{4} + c_{\mathrm{fac}}^{-3}\bigr)^{-1/3}$ at $\theta^* = \frac{4}{4 + 3 c_{\mathrm{fac}}^3}$---yielding $M^*(0) = (64/57)^{1/3}$ at $\theta^* = 3/19$ for standard GNFS (and Table~\ref{tab:spectrum} for Coppersmith's MNFS)---while CDH oracle queries drop to $\Lsub{r}{1/3}{0}$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For~(a), setting $\theta = 0$ and $\beta_1 = \beta_2 = \beta > 0$, equating $c_1\sqrt{2\beta/3}$ to $M_1(0,\beta)$ in~\eqref{eq:ea_cost} and optimizing over $\beta$ gives~\eqref{eq:M0}. For~(b) with $c_1 > 0$ and budget $M > 0$, matching $\Lsub{B_2}{1/2}{c_1} = \exp(M L_r)$ fixes $\beta_2 = 3M^2/(2c_1^2)$ and $s_2 = \sqrt{4\beta_2/3} = \sqrt{2}M/c_1$. Outside the pure-ECM boundary $(\theta = 0, \beta_1 = \beta_2)$, any two-stage choice satisfies $\theta \in (0,1)$ and $0 < \beta_1 < \beta_2$. By Lemma~\ref{lem:smoothrough}(a), Stage~1 needs $K = \exp(\kappa L_r)$ survivors with $\kappa(\theta) = \theta/(3\beta_2) = 4\theta/(9s_2^2)$ and exponent $f_1(\theta) = \kappa(\theta) + \inf_{0 < \beta_1 < \beta_2} M_1(\theta, \beta_1)$, while Stage~2 factors $K = \Lsub{C}{1/3}{\lambda}$ cofactors ($\lambda = \kappa(\theta)/\theta^{1/3}$) with exponent $f_2(\theta) = \theta^{1/3}T(\lambda)$ (Theorem~\ref{thm:batchgnfs}) or $f_2^{\mathrm{ind}}(\theta) = \kappa(\theta) + c_{\mathrm{fac}}\theta^{1/3}$.
+
+Put $x = \frac{3}{4}s_2^3$, so $\beta_1^*(\theta) \le \beta_2$ holds iff $\theta \ge \theta_{\mathrm{kink}} = \max(0, 1 - x)$. When $x < 1$, the Stage-1 exponent takes the piecewise form
+\[
+  f_1(\theta) =
+  \begin{cases}
+    \dfrac{1 + 2x}{3x}\,s_2 & \text{if } 0 < \theta \le 1 - x \quad (\beta_1 \to \beta_2^- \text{ binds}), \\[6pt]
+    \dfrac{4\theta}{9s_2^2} + \left(\dfrac{4}{3}(1-\theta)\right)^{1/3} & \text{if } 1 - x < \theta < 1,
+  \end{cases}
+\]
+with $f_1'(1-x) = 0$ and $f_1'(\theta) < 0$ for $\theta > 1 - x$. At the pure-ECM baseline $M = M_0(c_1)$ ($c_1 > \sqrt{2}$, so $x < 1$ and $c_1/\sqrt{2} = M_0/s_2 = (1+2x)/(3x)$), $f_2(\theta)$ strictly increases in $\theta$, so $\min_\theta \max(f_1, f_2) < M_0(c_1)$ holds if and only if $f_2(1-x) < M_0(c_1)$:
+\begin{itemize}[leftmargin=*]
+\item \emph{Independent GNFS ($c_{\mathrm{fac}}^3 = 64/9$):} Dividing $f_2^{\mathrm{ind}}(1-x) = M_0$ by $s_2 = (\frac{4}{3}x)^{1/3}$ yields
+\[
+  \frac{1-x}{3x} + \left(\frac{16(1-x)}{3x}\right)^{1/3} = \frac{1+2x}{3x} \quad\Longrightarrow\quad 16(1-x) = 3x,
+\]
+giving $x = 16/19$, $\theta_{\mathrm{onset}} = 3/19$, and $c_{\mathrm{ind}} = \frac{\sqrt{2}(1+2x)}{3x} = \frac{17\sqrt{2}}{16}$. On $0 < c_1 \le c_{\mathrm{ind}}$, equating $f_1(\theta) = f_2^{\mathrm{ind}}(\theta)$ cancels $\kappa(\theta)$, locks $\theta^* = 3/19$ (with $\beta_1^*(3/19) \le \beta_2$), and yields $M = \frac{2c_1^2}{57 M^2} + (64/57)^{1/3}$, which rearranges to~\eqref{eq:ind_cubic}.
+\item \emph{Shared-rational batch GNFS:} Setting $T = M_0/(1-x)^{1/3}$ and $\lambda = \frac{1-x}{1+2x}T$ in $(T^2 - \lambda^2)^2 = \frac{64}{9}T$ (Theorem~\ref{thm:batchgnfs}(i)) cancels $(1-x)^{-1}$ to give
+\[
+  (2+x)^2 = 16(1+2x)(1-x) \quad\Longleftrightarrow\quad 11x^2 - 4x - 4 = 0,
+\]
+with positive root $x = (2+4\sqrt{3})/11$. Hence $\theta_{\mathrm{onset}} = (9-4\sqrt{3})/11$ and $c_{\mathrm{batch}} = \frac{\sqrt{2}(1+2x)}{3x} = \frac{\sqrt{2}}{2} + \frac{\sqrt{6}}{3}$ (with $T/\lambda = 7 + 4\sqrt{3} > 7$, confirming $\lambda < \lambda_{\mathrm{crit}}$), and $T(\lambda) < T(0) + \lambda$ implies $M^*(c_1) < M_{\mathrm{ind}}(c_1)$ on $(0, c_{\mathrm{batch}})$.
+\end{itemize}
+At $c_1 = 0$, $B_2 = \exp(X^{2/3}(\ln X)^{1+\delta})$ gives $K = \Lsub{r}{1/3}{0}$ (Lemma~\ref{lem:smoothrough}(b)) and $\Lsub{r}{1/3}{0}$ CDH queries, and equating $(\frac{4}{3}(1-\theta))^{1/3} = c_{\mathrm{fac}}\theta^{1/3}$ gives $\theta^*$ and $M^*(0)$. Lemmas~\ref{lem:sylow} and~\ref{lem:nullcone} ensure $O(1)$ expected retries.
+\end{proof}
+
+\begin{corollary}[Unconditional Inner-Solver Instantiation]
+\label{cor:bulgaru}
+Instantiating Theorem~\ref{thm:main}(a) with Bulgaru's pure-characteristic formal theta-doubling ECDLP algorithm~\cite{Bulgaru26b} yields a uniform reduction from DLP to CDH in any prime-order group $G$ running in expected time and CDH query complexity $\Lsub{r}{1/3}{M_0(c_1)}$ (Table~\ref{tab:spectrum}) under Heuristics~\ref{heur:H1} and~\ref{heur:H2} alone.
+\end{corollary}
+
+\subsection{Shared-Rational Batch Factoring}
+\label{sec:batchgnfs}
+
+When $0 < c_1 < c_{\mathrm{batch}}$, Stage~2 must factor $K = \Lsub{C}{1/3}{\lambda}$ cofactors of comparable size. Rather than running $K$ separate GNFS sieves, Coppersmith's shared-rational construction~\cite{Coppersmith93} amortizes the rational sieve across all cofactors in a dyadic bucket. Partitioning the $K$ Stage-1 cofactors into $O(\ln r) = \Lsub{C}{1/3}{0}$ dyadic buckets $[C_0, 2C_0)$ and fixing $m = \lfloor C_0^{1/d} \rfloor$ of degree $d = \delta(\ln C_0/\ln\ln C_0)^{1/3}$ per bucket gives every $C_i \in [C_0, 2C_0) \subset [m^d, 2m^d)$ a monic degree-$d$ base-$m$ polynomial $f_i(x)$ sharing the rational polynomial $a - bm$~\cite{Coppersmith93}. Sieving $[-L_{C_0}[1/3,\varepsilon], L_{C_0}[1/3,\varepsilon]]^2$ once against the rational factor base $B_r = L_{C_0}[1/3, b_r]$ yields $\Lsub{C_0}{1/3}{S_{\mathrm{rat}}}$ stored survivors $\mathcal{S}_{\mathrm{rat}}$. For each $C_i$, we test $F_i(a,b)$ for $B_a$-smoothness ($B_a = L_{C_0}[1/3, b_a]$) \emph{only} on $(a,b) \in \mathcal{S}_{\mathrm{rat}}$ via ECM ($\Lsub{B_a}{1/2}{\sqrt{2}} = \Lsub{C_0}{1/3}{0}$ per pair) or Bernstein's remainder tree~\cite{BernsteinLange14}, followed by sparse linear algebra. The total batch exponent $T$ satisfies
+\begin{equation}
+\label{eq:batch_constraints}
+\begin{aligned}
+  2\varepsilon &\le T, \qquad
+  \max(b_r, b_a) \le \frac{T - \lambda}{2}, \\
+  S_{\mathrm{rat}} &= 2\varepsilon - \frac{1}{3\delta b_r} \le T - \lambda, \qquad
+  S_{\mathrm{rat}} - \frac{1/\delta + \delta\varepsilon}{3 b_a} \ge \max(b_r, b_a).
+\end{aligned}
+\end{equation}
+
+\begin{theorem}[Three-Regime Shared-Rational Batch-GNFS Law]
+\label{thm:batchgnfs}
+Under Heuristic~\ref{heur:H3}, the minimum total exponent $T(\lambda)$ of~\eqref{eq:batch_constraints} for factoring $K = \Lsub{C_0}{1/3}{\lambda}$ integers in $[C_0, 2C_0)$ obeys three regimes separated by the exact thresholds
+\[
+  \lambda_{\mathrm{crit}} = \left(\frac{\sqrt{7}}{18}\right)^{2/3}, \qquad
+  \lambda_0 = \frac{1}{3\sqrt{b_a^*}}, \qquad
+  b_a^* = \left(\frac{2 + \sqrt{6}}{6}\right)^{2/3}:
+\]
+\begin{enumerate}[leftmargin=*,label=(\roman*)]
+\item \emph{Regime~I ($0 \le \lambda \le \lambda_{\mathrm{crit}}$):} With $2\varepsilon = T$, $b_r = b_a = (T-\lambda)/2$, and $\delta = 2/\sqrt{T}$, $T(\lambda)$ is the unique positive root of $T^2 - \lambda^2 = \frac{8}{3}\sqrt{T}$, reaching $T(\lambda_{\mathrm{crit}}) = 7\lambda_{\mathrm{crit}}$, with $T(0) = (64/9)^{1/3}$ and $T'(0) = 0$ (hence $T(\lambda) < T(0) + \lambda$ for all $\lambda > 0$).
+\item \emph{Regime~II ($\lambda_{\mathrm{crit}} < \lambda < \lambda_0$):} $S_{\mathrm{rat}} = T - \lambda$, $2\varepsilon = T$, and $b_r = b_a = (T-\lambda)/2$ bind with $\delta = 1/(3\lambda b_a)$.
+\item \emph{Regime~III ($\lambda \ge \lambda_0$, Coppersmith plateau):} With $2\varepsilon^* = 2b_a^* + \lambda_0 < T$, the per-number cost locks at $c_{\mathrm{per}}^* = 2b_a^*$ and $T(\lambda) = \lambda + 2b_a^*$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+When $2\varepsilon \le T$ is slack, minimizing the per-number cost $c_{\mathrm{per}} = 2b_a$ at $S_{\mathrm{rat}} = 2b_a$ sets $b_r = b_a$ (minimizing $\varepsilon = b_a + \frac{1}{6\delta b_a}$) and turns the relation constraint of~\eqref{eq:batch_constraints} into $3b_a^2 - \frac{1}{6b_a} \ge \frac{1}{\delta} + \delta b_a$. Minimizing the right-hand side over $\delta > 0$ gives $2\sqrt{b_a}$ at $\delta^* = 1/\sqrt{b_a}$, leading to the cubic in $b_a^{1/2}$:
+\[
+  18 b_a^3 - 12 b_a^{3/2} - 1 = 0,
+\]
+whose positive root is $b_a^{*3/2} = (2+\sqrt{6})/6$~\cite{Coppersmith93}. This plateau is feasible iff $2\varepsilon^* \le \lambda + 2b_a^*$, i.e.\ $\lambda \ge \lambda_0$.
+
+For $0 \le \lambda < \lambda_0$, both $2\varepsilon = T$ and $b_a = (T-\lambda)/2$ bind. Writing $r_{\mathrm{drop}} = \max(\lambda, \frac{1}{3\delta b_a})$, the relation constraint becomes
+\[
+  T - r_{\mathrm{drop}} - \frac{1/\delta + \delta T/2}{3b_a} \;\ge\; b_a.
+\]
+On $\delta \le \delta_{\mathrm{join}} = 1/(3\lambda b_a)$, minimizing $(2/\delta + \delta T/2)/(3b_a)$ sets $\delta_A = 2/\sqrt{T}$, and $T - 2\sqrt{T}/(3b_a) = b_a$ gives $T^2 - \lambda^2 = \frac{8}{3}\sqrt{T}$ and $T'(0) = 0$. At the boundary $\delta_A = \delta_{\mathrm{join}}$, substituting $\sqrt{T} = 3\lambda(T-\lambda)$ into $T^2 - \lambda^2 = \frac{8}{3}\sqrt{T}$ gives $T = 7\lambda$ and $\lambda_{\mathrm{crit}} = (\sqrt{7}/18)^{2/3}$. On $\delta \ge \delta_{\mathrm{join}}$, the unconstrained minimizer $\delta_B = \sqrt{2/T}$ satisfies $\delta_B < \delta_{\mathrm{join}} < \delta_A$ throughout $(\lambda_{\mathrm{crit}}, \lambda_0)$, locking $\delta = \delta_{\mathrm{join}}$.
+\end{proof}
+
+Table~\ref{tab:spectrum} gives representative numerical values of $M_0(c_1)$, $M_{\mathrm{ind}}(c_1)$, and $M^*(c_1)$; every active batch-GNFS optimum in Theorem~\ref{thm:main} lies strictly inside Regime~I ($\lambda^* < \lambda_{\mathrm{crit}}$).
+
+\begin{table}[t]
+\centering
+\caption{Representative values of $M^*(c_1)$ in Theorem~\ref{thm:main}, compared against pure early-abort ECM ($M_0(c_1)$, $\theta = 0$) and independent GNFS ($M_{\mathrm{ind}}(c_1)$). Thresholds: $c_{\mathrm{batch}} = \frac{\sqrt{2}}{2} + \frac{\sqrt{6}}{3} \approx 1.524$, $c_{\mathrm{ind}} = \frac{17\sqrt{2}}{16} \approx 1.503$. Known-factored-order $\Cl(\Delta)$ exponents (Theorem~\ref{thm:classgroup}(a)) scale by $2^{-1/3} \approx 0.794$.}
+\label{tab:spectrum}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Regime / Benchmark & $c_1$ & $M_0(c_1)$ ($\theta{=}0$) & Indep.\ GNFS $M_{\mathrm{ind}}$ & Batch GNFS $M^*(c_1)$ \\
+\midrule
+Formal theta doubling~\cite{Bulgaru26b} & $10.26$ & $2.953$ & $2.953$ & $2.953$ \\
+Intermediate benchmark & $4$ & $1.669$ & $1.669$ & $1.669$ \\
+Intermediate benchmark & $2$ & $1.189$ & $1.189$ & $1.189$ \\
+ECM balance ($c_1 = \sqrt{2}$) & $1.414$ & $1.101$ & $1.098$ & $1.097$ \\
+Sub-$\sqrt{2}$ regime & $1$ & $1.101$ & $1.070$ & $1.067$ \\
+Sub-$\sqrt{2}$ regime & $0.5$ & $1.101$ & $1.047$ & $1.046$ \\
+Limit $c_1 \to 0$ (standard GNFS) & $0$ & $(4/3)^{1/3} \approx 1.101$ & $(64/57)^{1/3} \approx 1.039$ & $(64/57)^{1/3} \approx 1.039$ \\
+Limit $c_1 \to 0$ (Coppersmith MNFS) & $0$ & $1.101$ & $1.038$ & $1.038$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Divisor Overhead and Generic Obstructions}
+\label{sec:obstructions}
+
+One might hope to accelerate Stage~2 further when the group order $r$ itself has a special algebraic form $r = a^k \pm b$ amenable to the Special Number Field Sieve (SNFS). The following proposition quantifies the exact norm-size threshold below which SNFS improves upon GNFS on Stage-1 cofactors.
+
+\begin{proposition}[Intrinsic-$\gamma$ SNFS-Divisor Law]
+\label{prop:gamma}
+If every Stage-1 cofactor $C = r^{\theta-o(1)}$ admits an SNFS polynomial of effective norm size $C^\gamma$ (cost $\Lsub{C}{1/3}{(32\gamma/9)^{1/3}}$), then at $c_1 = 0$ early-abort ECM with SNFS achieves $\Lsub{r}{1/3}{M^*(\gamma)}$ with
+\[
+  (M^*(\gamma))^{-3} = \frac{3}{4} + \frac{9}{32\gamma} \qquad \text{at} \qquad \theta^*(\gamma) = \frac{3}{3 + 8\gamma};
+\]
+in particular, $M^*(\gamma) < (64/57)^{1/3}$ iff $\gamma < 2$, $M^*(9/8) = 1$ ($\theta^* = 1/4$), and $M^*(1) = (32/33)^{1/3}$ ($\theta^* = 3/11$).
+\end{proposition}
+
+\begin{proof}
+Substitute $c_{\mathrm{fac}}^3 = 32\gamma/9$ into Theorem~\ref{thm:main}(b).
+\end{proof}
+
+Proposition~\ref{prop:gamma} rules out ambient-$r$ SNFS gains on random curve cofactors: when $r = a^k \pm b$ and Stage~1 strips $S \approx r^{1-\theta}$ from $N = r + 1 - t$, the cofactor $C = N/S \approx r^\theta$ divides a special-form integer only of size $r \approx C^{1/\theta}$, forcing $\gamma = 1/\theta > 2$ for $\theta < 1/2$. Similarly, on generic primes $r$: higher-genus Jacobians $\Jac(C)/\F_r$ ($g \ge 2$) have order $\approx r^g$ (inflating Dickman $u$ by $g$ unless an elliptic factor splits off); splitting $C \approx r^\theta$ into multiple GNFS-sized factors increases Stage-2 cost by concavity of $\tau \mapsto \tau^{1/3}$; and partial discrete logarithms on distinct curves $E_1, E_2/\F_r$ do not combine via CRT.
+
+\section{Class Groups, Higher Genus, and Oracle Models}
+\label{sec:extensions}
+
+\subsection{Imaginary Quadratic Class Groups}
+\label{sec:classgroups}
+
+Theorem~\ref{thm:main} applies immediately to any abelian group of known factored order once Pohlig--Hellman reduces the problem to prime-order subgroups, with one subtlety at prime-power divisors $q^e$ ($e \ge 2$): fixed-base CDH becomes linearly simulatable after the first $q$-adic digit, so Hensel lifting across higher $q$-adic digits requires a variable-base subgroup CDH oracle.
+
+Let $\Delta < 0$ be an imaginary quadratic discriminant (fundamental or non-maximal) and $\Cl(\Delta)$ its class group of order $h(\Delta)$, where classical no-oracle DLP requires $\Lsub{|\Delta|}{1/2}{\sqrt{2}}$~\cite{HafnerMcCurley89}. By the effective bound $h(\Delta) \le \frac{1}{\pi}\sqrt{|\Delta|}(\ln|\Delta| + O(1))$, every prime $q \mid h(\Delta)$ satisfies $\ln q \le \frac{1}{2}\ln|\Delta| + O(\ln\ln|\Delta|)$, so $L_q \le 2^{-1/3} L_{|\Delta|}(1 + o(1))$.
+
+When $h(\Delta)$ is factored (into at most $O(\log|\Delta|)$ prime powers), Pohlig--Hellman reduces DLP in $\langle \mathfrak{g} \rangle \subset \Cl(\Delta)$ to prime powers $q^e \parallel \mathrm{ord}(\mathfrak{g})$. Primes $q \le (\ln|\Delta|)^3$ (including $q = 2, 3$) are solved by BSGS in $\poly(\log|\Delta|)$ operations; for larger $q$, the oracle requirement depends on $e$:
+\begin{itemize}[leftmargin=*]
+\item \emph{Simple prime divisors ($e = 1$, fixed-base CDH):} Projecting to $\mathfrak{g}_q = \mathfrak{g}^{\mathrm{ord}(\mathfrak{g})/q}$ reduces to prime order $q$, where a fixed-base $2$-argument oracle $\mathcal{O}_{\mathfrak{g}}(\mathfrak{g}^a, \mathfrak{g}^b) = \mathfrak{g}^{ab}$ simulates $\mathcal{O}_{\mathfrak{g}_q}$ via $\mathcal{O}_{\mathfrak{g}}(\mathfrak{g}_q^u, \mathfrak{g}_q^v)^{\,((\mathrm{ord}(\mathfrak{g})/q)^{-1} \bmod q)}$.
+\item \emph{Prime-power divisors ($e \ge 2$, variable-base subgroup CDH):} In $\langle \mathfrak{g} \rangle \cong \Z/q^2\Z$, once $d_0 = x \bmod q$ and $\mathfrak{t}_1 = \mathfrak{t}\cdot\mathfrak{g}^{-d_0} = \mathfrak{g}^{q d_1}$ are known, every element generated from $\mathfrak{g}$ and $\mathfrak{t}_1$ has the form $\mathfrak{g}^{a + q b d_1}$. Because $(q\Z/q^2\Z)^2 = 0$, the fixed-base oracle satisfies
+\[
+  \mathcal{O}_{\mathfrak{g}}\!\left(\mathfrak{g}^{a_1 + q b_1 d_1},\; \mathfrak{g}^{a_2 + q b_2 d_1}\right)
+  = \mathfrak{g}^{a_1 a_2} \cdot \mathfrak{t}_1^{\,a_1 b_2 + a_2 b_1},
+\]
+making $\mathcal{O}_{\mathfrak{g}}$ linearly simulatable without oracle calls and subject to the $\Omega(\sqrt{q})$ generic lower bound~\cite{MaurerWolf99}. Instead, a \emph{variable-base $3$-argument subgroup CDH oracle} $(\mathfrak{h}, \mathfrak{h}^u, \mathfrak{h}^v) \mapsto \mathfrak{h}^{uv}$, queried at the prime-order-$q$ base $\mathfrak{h} = \mathfrak{g}^{q^{e-1}}$, recovers each $q$-adic digit $d_k \in \Z/q\Z$ via Theorem~\ref{thm:main}.
+\end{itemize}
+
+\begin{theorem}[{Uniform $L_{|\Delta|}[1/3]$ Reduction in Imaginary Quadratic Class Groups}]
+\label{thm:classgroup}
+Let $\Cl(\Delta)$ be an imaginary quadratic class group and suppose there exists a pure-characteristic inner ECDLP solver of constant $c_1 \ge 0$ (Definition~\ref{def:inner}).
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item \emph{Known factored $h(\Delta)$:} Given variable-base subgroup CDH on $\Cl(\Delta)$ (or fixed-base CDH whenever every prime $q > (\ln|\Delta|)^3$ divides $h(\Delta)$ with multiplicity $1$), DLP in $\Cl(\Delta)$ reduces uniformly to CDH in expected time at most $\Lsub{|\Delta|}{1/3}{2^{-1/3} M^*(c_1)}$ under Heuristics~\ref{heur:H1}--\ref{heur:H3} (reaching $(32/57)^{1/3}$ as $c_1 \to 0$), and $\Lsub{|\Delta|}{1/3}{2^{-1/3} M_0(c_1)}$ under Heuristics~\ref{heur:H1}--\ref{heur:H2}.
+\item \emph{Known unfactored $h(\Delta)$:} Factoring $h(\Delta) \le |\Delta|^{1/2+o(1)}$ via GNFS followed by~(a) runs in expected time at most $\Lsub{|\Delta|}{1/3}{\max\bigl((32/9)^{1/3},\, 2^{-1/3} M^*(c_1)\bigr)}$.
+\item \emph{Unknown $h(\Delta)$:} When $h(\Delta)$ is unknown---as in class-group VDFs or the Castagnos--Laguillaumie cryptosystem~\cite{CL15}---computing $h(\Delta)$ remains at Hafner--McCurley complexity $\Lsub{|\Delta|}{1/2}{\sqrt{2}}$.
+\end{enumerate}
+\end{theorem}
+
+\paragraph{Separation from isogeny torsor actions.}
+Theorem~\ref{thm:classgroup} does not affect commutative group-action schemes such as CSIDH~\cite{CSIDH18}, CSI-FiSh~\cite{CSIFiSh19}, or SCALLOP~\cite{SCALLOP23}: acting on a supersingular curve torsor via $[\mathfrak{a}] * E_0$ exposes only affine shifts $E \mapsto [\mathfrak{s}] * E$, and even a torsor parallelization oracle $([\mathfrak{a}]*E_0, [\mathfrak{b}]*E_0) \mapsto [\mathfrak{a}\mathfrak{b}]*E_0$ performs ideal multiplication in $\Cl(\Delta)$, which is \emph{additive} rather than multiplicative in discrete-logarithm exponents.
+
+\subsection{Genus-\texorpdfstring{$2$}{2} Jacobians, Composite Moduli, and Oracle Variants}
+\label{sec:oracles}
+
+We briefly record how the reduction scales to higher-genus prime-order subgroups, composite moduli, restricted oracle models, and bounded preprocessing advice. For a genus-$2$ Jacobian $\Jac(C)(\F_p)$ containing a prime-order subgroup of order $r \approx p^2$, Theorem~\ref{thm:main} solves DLP from CDH in expected time $\Lsub{r}{1/3}{M^*(c_1)} = \Lsub{p}{1/3}{2^{1/3} M^*(c_1)}$ (reaching $(128/57)^{1/3}$ as $c_1 \to 0$).
+
+\begin{remark}[Composite RSA and Paillier Moduli]
+\label{rem:rsa}
+For balanced RSA moduli $N = pq$ ($p, q \approx N^{1/2}$), once $N$ is factored (either directly in $\Lsub{N}{1/3}{(64/9)^{1/3}}$ or via Shmuely's CDH reduction~\cite{Shmuely85}), standard GNFS solves DLP in $\F_p^\times$ and $\F_q^\times$ directly in $\Lsub{N}{1/3}{(32/9)^{1/3}}$ without auxiliary curves. Theorem~\ref{thm:main} improves on direct GNFS only when $p, q$ and the factorizations of $p-1, q-1$ are already known and $M^*(c_1) < (64/9)^{1/3}$, lowering the exponent from $(32/9)^{1/3}$ to $2^{-1/3}M^*(c_1)$.
+\end{remark}
+
+Given only a squaring oracle $\mathcal{O}_{\mathrm{SqDH}}(g^a) = g^{a^2}$, polarization $ab = 2^{-1}((a+b)^2 - a^2 - b^2)$ simulates $\mathcal{O}_{\mathrm{CDH}}$ in at most $3$ squaring queries per multiplication ($1$ when $a = b$). By contrast, implicit inversion $\enc{a^{r-2}}$ and Tonelli--Shanks require multiplicative depth $\Omega(\log r)$; bounded-depth multilinear maps, static-DH oracles, and Powers-of-Tau reference strings cannot run auxiliary-curve lifting and remain at $\Omega(\sqrt{r})$ absent medium divisors of $r \pm 1$~\cite{Cheon06}.
+
+\begin{proposition}[Continuous $O(\log r)$-Bit Advice Trade-off]
+\label{prop:bridge}
+Fix $\gamma \in (0, 1/3]$. Under Heuristics~\ref{heur:H1} and~\ref{heur:H2} and any pure-characteristic-$r$ inner solver of constant $c_1 > 0$, offline preprocessing in expected time $T_{\mathrm{pre}} = L_r[1 - 2\gamma]$ finds a single parameter $\lambda \in \F_r$ ($O(\log r)$ bits of advice) such that $\#E_\lambda(\F_r)$ is $L_r[2\gamma]$-smooth with cyclic odd Sylow subgroups, enabling online DLP extraction via Algorithm~2 in expected time and CDH queries $T_{\mathrm{online}} = L_r[\gamma]$.
+\end{proposition}
+
+\begin{proof}
+Set $B = L_r[2\gamma, \beta]$. By Canfield--Erd\H{o}s--Pomerance~\cite{CEP83} and Heuristic~\ref{heur:H1}, $B$-smoothness near $r$ has inverse probability $L_r[1-2\gamma, (1-2\gamma)/\beta]$, while ECM up to $B$ takes $L_B[1/2, \sqrt{2}] = L_r[\gamma, 2\sqrt{\gamma\beta}]$ per curve, so testing $L_r[1-2\gamma]$ candidate curves takes $L_r[1-2\gamma]\cdot L_r[\gamma] = L_r[1-2\gamma]$ expected time for all $\gamma \in (0, 1/3]$. Online extraction runs the inner solver on primes $q \le B$ in time and CDH queries $L_B[1/2, c_1] = L_r[\gamma, c_1\sqrt{2\gamma\beta}]$ (whereas BSGS would cost $O(B^{1/2}) = L_r[2\gamma]$ online).
+\end{proof}
+
+\section{Pairing-Friendly Families and Computational Examples}
+\label{sec:alg_exp}
+
+\subsection{Pairing-Friendly Families}
+\label{sec:families}
+
+On arbitrary primes $r$, Algorithm~1 searches randomly over the Legendre family to locate a smooth curve order. When $r = r(u)$ is the polynomial subgroup order of a parameterized pairing-friendly family, however, $r(u)$ often splits algebraically in the Eisenstein ring $\mathcal{O} = \Z[\omega]$ ($\omega^2 + \omega + 1 = 0$) as $r(u) = A(u)^2 - A(u)B(u) + B(u)^2$. Complex-multiplication curves $E_b : y^2 = x^3 + b$ ($j = 0$) over $\F_r$ then realize the six Frobenius traces $t \in \{\pm(2A-B), \pm(A+B), \pm(A-2B)\}$ and factor $\#E_b(\F_r) = r + 1 - t$ identically in $\Z[u]$ with zero auxiliary curve search:
+\begin{itemize}[leftmargin=*]
+\item \emph{BLS$_{6m}$~\cite{BLS02} ($r(u) = u^{2m} - u^m + 1$, $m \in \{2, 4, 8\}$):} $A = u^m, B = 1$ yields twists of orders $u^{2m}$ ($t = 2 - u^m$) and $(u^m - 1)^2$ ($t = u^m + 1$), bounding $P^+(u^{2m}) = P^+(|u|)$ to $\frac{1}{2m}\log_2 r + o(1)$ bits.
+\item \emph{BN~\cite{BN05} ($r(u) = 36u^4 + 36u^3 + 18u^2 + 6u + 1$):} $A = 6u^2 + 4u + 1, B = 6u^2 + 2u$ yields $\#E_{b_1}(\F_r) = 12 u^2(3u^2 + 3u + 1)$.
+\item \emph{KSS18~\cite{KSS08} ($r(y) = 343y^6 + 37y^3 + 1$):} $A = 18y^3 + 1, B = -y^3$ yields $\#E_{b_1}(\F_r) = 343 y^6$.
+\end{itemize}
+
+For prime-$k$ Brezing--Weng~\cite{BW05} families $\mathrm{BW}_k$ with $k \equiv 1 \pmod 3$, the fixed untwisted curve $y^2 = x^3 + 1$ over $\F_r$ always realizes the cyclotomic splitting.
+
+\begin{theorem}[Explicit Untwisted $j=0$ Factorization for $\mathrm{BW}_k$]
+\label{thm:bwk}
+Let $k \equiv 1 \pmod 3$ be prime. For every $x_0 \in \Z$ such that $r = \Phi_{3k}(x_0)$ is prime, one has $r \equiv 1 \pmod 6$, and the untwisted curve $E : y^2 = x^3 + 1$ over $\F_r$ has order
+\begin{equation}
+\label{eq:bwk_order}
+  \#E(\F_r) = \frac{x_0^2 (x_0^{k-1} - 1)^2}{x_0^2 + x_0 + 1}
+  = x_0^2\, \Phi_3(x_0) \prod_{\substack{d \mid (k-1) \\ d \neq 3}} \Phi_d(x_0)^2.
+\end{equation}
+In $\Z[x]$, the irreducible factors of~\eqref{eq:bwk_order} have maximum degree $\varphi(k-1) \le \frac{1}{6}\deg\Phi_{3k}(x)$, with equality if and only if $k - 1 = 2^a 3^b$ ($a, b \ge 1$, e.g.\ $k \in \{7, 13, 19\}$).
+\end{theorem}
+
+\begin{proof}
+Since $k \equiv 1 \pmod 3$ is prime, $k \ge 7$ satisfies $k \equiv 1 \pmod 6$ and $\omega^k = \omega$ in $\mathcal{O} = \Z[\omega]$. Thus $\pi(x) = \frac{x^k - \omega}{x - \omega} = \sum_{j=0}^{k-1} x^{k-1-j}\omega^j \in \mathcal{O}[x]$ has norm $N(\pi(x)) = \frac{x^{2k}+x^k+1}{x^2+x+1} = \Phi_{3k}(x)$, while $\pi(x) - 1 = \frac{x(x^{k-1}-1)}{x - \omega}$ has norm
+\[
+  N(\pi(x) - 1) = \frac{x^2(x^{k-1}-1)^2}{x^2+x+1} = x^2\,\Phi_3(x)\prod_{\substack{d \mid (k-1) \\ d \neq 3}}\Phi_d(x)^2.
+\]
+Because $6 \mid (k-1)$, $\varphi(k-1) \le (k-1)(1 - \frac{1}{2})(1 - \frac{1}{3}) = \frac{1}{6}\deg\Phi_{3k}$, with equality iff $k - 1$ is $3$-smooth.
+
+Setting
+\[
+  M(x) = \frac{x(x^{k-1}-1)}{x^2+x+1} = x(x-1)\sum_{j=0}^{(k-1)/3-1} x^{3j} \in \Z[x]
+\]
+gives $\pi(x) = 1 + M(x)(x + 1 + \omega)$. For every $x_0 \in \Z$, $2 \mid x_0(x_0-1)$, and $3 \mid M(x_0)$ (via $x_0(x_0-1)$ for $x_0 \equiv 0, 1 \pmod 3$, and because $(k-1)/3$ is even so $\sum_{j=0}^{(k-1)/3-1}(-1)^{3j} = 0$ for $x_0 \equiv -1 \pmod 3$). Hence $6 \mid M(x_0)$, $\pi(x_0) \equiv 1 \pmod{6\mathcal{O}}$, and $r = N(\pi(x_0)) \equiv 1 \pmod 6$. Consequently, $E : y^2 = x^3 + 1$ over $\F_r$ is ordinary with $\End(E) \cong \mathcal{O}$, $(-1,0) \in E(\F_r)[2]$, and $(0,1) \in E(\F_r)[3]$, forcing $6 \mid \#E(\F_r)$. Writing its Frobenius endomorphism as $\alpha = u \pi'_0$ with $\pi'_0 \in \{\pi(x_0), \overline{\pi(x_0)}\}$ and $u \in \mathcal{O}^\times$ gives $\alpha - 1 \equiv u - 1 \pmod{6\mathcal{O}}$, so $\#E(\F_r) = N(\alpha - 1) \equiv N(u - 1) \pmod 6$. As $N(u - 1) \in \{0, 4, 3, 1\}$ for $u \in \{1, -1, \omega^{\pm 1}, -\omega^{\pm 1}\}$, divisibility by $6$ forces $u = 1$ and $\#E(\F_r) = N(\pi(x_0) - 1)$.
+\end{proof}
+
+\paragraph{Rank-$2$ Sylow splitting and shifted Weil pairing.}
+On square-order twists such as $\#E_5(\F_r) = u^4$ on BLS12-381, each odd $q^e \parallel u$ yields $E(\F_r)[q^\infty] \cong (\Z/q^e\Z)^2$, which splits into two one-dimensional searches:
+\begin{itemize}[leftmargin=*]
+\item \emph{CM eigenbasis ($q \equiv 1 \pmod 3$):} $\phi(x,y) = (\zeta_3 x, y)$ acts via zero-CDH scalar exponentiation $\enc{x}^{\zeta_3}$, splitting $(\Z/q^e\Z)^2$ into two rank-$1$ eigenspaces at zero extra CDH cost.
+\item \emph{Implicit shifted Weil pairing ($q \equiv 2 \pmod 3$):} Here $E[q] \subset E(\F_r)$ implies $q \mid (r-1)$ and a non-degenerate pairing $e_q : E[q] \times E[q] \to \mu_q \subset \F_r^\times$. With clear generators $P_1, P_2 \in E[q]$, shift $S \in E(\F_r) \setminus E[q]$, and $\zeta_q = e_q(P_1, P_2) \neq 1$, evaluating the shifted projective Miller loop ($O(\log q)$ CDH queries) and final $\F_r$ inversions ($O(\log r)$ CDH queries) yields $\enc{e_q(Q, P_2)} = \enc{\zeta_q^{d_1}}$ and $\enc{e_q(Q, P_1)} = \enc{\zeta_q^{-d_2}}$ in $O(\log r)$ CDH queries; BSGS in $\langle \zeta_q \rangle \subset \F_r^\times$ then advances giant steps via $\enc{\zeta_q^{d_1}}^{\,\zeta_q^{-m}}$ using \emph{zero} CDH queries across all $O(\sqrt{q})$ steps.
+\end{itemize}
+
+\begin{remark}[Comparison and Compounding with Orbit Batching]
+\label{rem:orbit_batch}
+On prime-seed Brezing--Weng pairing groups, rational-series orbit batching~\cite{BotrelOrbitBatch26} exploits cyclotomic factors of $r(x_0) - 1 = \Phi_{3k}(x_0) - 1$ to solve plain target-group DLP unconditionally in $\tO(r^{1/3})$ field and group operations and $\Omega(r^{1/3})$ space, whereas Theorem~\ref{thm:bwk} factors $\#E(\F_r)$ on $y^2 = x^3 + 1$ into all $\Phi_d(x_0)$ ($d \mid (k-1)$, degree at most $\frac{1}{6}\deg\Phi_{3k}$) for search-free DLP-to-CDH reductions in any group $G$ of order $r$.
+
+Orbit batching also compounds directly with implicit cyclotomic Sylow steps. Whenever an implicit multiplicative subgroup $\mu_q \subset \F_{r^k}^\times$ of prime order $q$ and embedding degree $k = \mathrm{ord}_q(r) = O(1)$ (such as $k = 1$ for $q \mid (r-1)$ in the shifted Weil pairing above) admits a divisor $k \mid d \mid (q - 1)$ with order-$d$ generator $\eta \in (\Z/q\Z)^\times$, computing the $d$ wild orbit leaves $\enc{\zeta_q^{\eta^j z}}$ ($0 \le j < d$) from $d/k$ Frobenius-coset representatives uses $O((d/k)\log q)$ multiplications in $\F_{r^k}$, i.e.\ $O(d\log q)$ CDH queries for $k = O(1)$. Viewing $G$ as a one-dimensional $\F_r$-vector space, rational-series trace evaluation across $M = \lceil\sqrt{q/d}\rceil$ additive shifts via product-tree aggregation and Cantor--Kaltofen polynomial multiplication~\cite{BotrelOrbitBatch26} against clear denominators over $\F_r$ uses \emph{zero} additional CDH queries, solving that $\mu_q$ step in $O(d\log q)$ CDH queries (versus $O(\sqrt{q})$ for curve-side BSGS), $\tO\bigl((d + \sqrt{q/d})\log r\bigr)$ group operations, and $O(d + \sqrt{q/d})$ group elements (down from $O(\sqrt{q}\log r)$ group operations and $O(\sqrt{q})$ space for zero-CDH BSGS in $\mu_q$). For $q < r$ (automatic when $k = 1$, and for every composite $\#E(\F_r)$ once $r \ge 7$), a single trace channel ($L = 1$) already has heuristic mod-$r$ false-positive count $O(M^2/r) = O(q/(dr)) = O(1/d)$, while $L = O(k)$ power-harmonic channels $\sum_{j=0}^{d-1}\zeta_q^{a_\ell \eta^j u} \in \F_r$ ($a_\ell \in (\Z/q\Z)^\times$ in distinct $\langle\eta\rangle$-cosets) heuristically suppress mod-$r$ collisions within $O(d\log q)$ total CDH queries for general $q \mid \Phi_k(r)$.
+\end{remark}
+
+\subsection{Computational Examples}
+\label{sec:exp}
+
+To validate the algebraic pipeline of Algorithm~2 and Section~\ref{sec:families} end-to-end on concrete groups, we implemented the implicit reduction in Python and PARI/GP,\footnote{Standalone scripts certifying the variational constants and radical thresholds of Section~\ref{sec:variational}, Lemma~\ref{lem:nullcone} across all $45$ odd primes $q < 200$, direct point counts on $E : y^2 = x^3 + 1$ for $\mathrm{BW}_{13}$ and $\mathrm{BW}_{19}$ (Theorem~\ref{thm:bwk}), and all entries of Table~\ref{tab:experiments} accompany this paper.} instantiating the inner subgroup step $\mathcal{A}$ with BSGS and zero-CDH shifted Weil BSGS. Table~\ref{tab:experiments} summarizes the benchmark groups, auxiliary curves, and exact oracle query counts.
+
+On the standardized $255$-bit prime subgroup order $r = u^4 - u^2 + 1$ of BLS12-381~\cite{BLS02}, the two $j=0$ twists $E_2 : y^2 = x^3 + 2$ of order $(u^2-1)^2$ and $E_5 : y^2 = x^3 + 5$ of order $u^4$ illustrate the savings from rank-$2$ Sylow splitting: in an opaque subgroup $G \subset \F_P^\times$ of order $r$ exposing only $\mathcal{O}_{\mathrm{CDH}}$ and equality tests, moving from $E_2$ to $E_5$---where the two odd prime divisors of $u$ split via the zero-CDH CM eigenbasis and the implicit shifted Weil pairing---nearly halves the total CDH queries required to recover a random $255$-bit secret. On smaller BLS12 parameters, replacing $\mathcal{O}_{\mathrm{CDH}}$ by a squaring-only oracle $\mathcal{O}_{\mathrm{SqDH}}$ via polarization incurs less than a factor-of-two overhead in oracle calls, well below the $3\times$ worst-case bound.
+
+Beyond $j=0$ twists on BLS12, direct point counting on the fixed untwisted curve $E : y^2 = x^3 + 1$ over prime-seed Brezing--Weng primes $r = \Phi_{3k}(x_0)$ at $k \in \{13, 19\}$ confirms the exact cyclotomic factorization of Theorem~\ref{thm:bwk}, reducing the largest prime factor of the auxiliary group order by more than fifty bits relative to $r - 1$ with zero curve search. Finally, running the full random Legendre search (with the cyclic odd-Sylow filter of Lemma~\ref{lem:sylow}) followed by Algorithm~2 recovers secrets blindly on BN and BLS12 elliptic-curve subgroups $E(\F_p)[r]$, as well as in non-maximal imaginary quadratic class groups under fixed-base CDH and prime-power class groups via variable-base Hensel lifting.
+
+\begin{table}[t]
+\centering
+\caption{Concrete DLP-to-CDH reductions and auxiliary curve factorizations via Algorithm~2 (instantiated with BSGS subgroup steps) and $j=0$ splittings.}
+\label{tab:experiments}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Group / Family & Order / Parameter & Auxiliary Curve over $\F_r$ & Queries / $P^+$ Shift \\
+\midrule
+BLS12-381 subgroup & $255$-bit prime $r$ & $E_2/\F_r$, $\#E_2 = (u^2-1)^2$ & $141{,}900$ CDH \\
+BLS12-381 subgroup & $255$-bit prime $r$ & $E_5/\F_r$, $\#E_5 = u^4$ (CM + Weil) & $78{,}494$ CDH \\
+BLS12 ($u = 10$) & $14$-bit prime $r$ & $E_8/\F_r$, $\#E_8 = 2^4 \cdot 5^4$ & $346$ CDH / $652$ SqDH \\
+$\mathrm{BW}_{13}$ ($x_0 = 1219$) & $247$-bit prime $r$ & $y^2 = x^3 + 1$ (Thm.~\ref{thm:bwk}) & $P^+ : 2^{95.8} \to 2^{41.0}$ \\
+$\mathrm{BW}_{19}$ ($x_0 = 145$) & $259$-bit prime $r$ & $y^2 = x^3 + 1$ (Thm.~\ref{thm:bwk}) & $P^+ : 2^{87.5} \to 2^{34.5}$ \\
+BN / BLS12 ($5$ curves) & $15$--$24$-bit primes $r$ & Random Legendre $E_\lambda/\F_r$ & $5{,}724$--$15{,}990$ CDH \\
+$\Cl(\Z[10007 i])$ & $h = 2^2 \cdot 3^2 \cdot 139$ & $E/\F_{139}$ ($e = 1$, fixed-base) & $509$ CDH \\
+$\Cl(-2000543)$ & $h = 2 \cdot 5 \cdot 13^2$ & $E/\F_{13}$ ($13^2$ variable-base Hensel) & $419$ CDH \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Open Problems}
+\label{sec:open}
+
+\begin{enumerate}[leftmargin=*]
+\item \emph{Lowering the pure-characteristic-$r$ inner constant $c_1$:} Reducing $c_1$ below $c_{\mathrm{batch}} = \frac{\sqrt{2}}{2} + \frac{\sqrt{6}}{3}$ and toward $c_1 \to 0$---for example by combining formal theta doubling~\cite{Bulgaru26b} with balanced-ternary leaf sharing~\cite{BotrelSubgroupCDH26} while controlling carry growth on cyclic $\Z/q\Z$---would trace $M^*(c_1)$ down to $(64/57)^{1/3}$ with $\Lsub{r}{1/3}{0}$ CDH queries.
+\item \emph{Unconditional Hasse-interval smoothness and sub-$L_r[1/3]$ uniform reductions:} Proving short-interval smoothness in $[r + 1 - 2\sqrt{r}, r + 1 + 2\sqrt{r}]$ at $B = L_r[2/3]$ would eliminate Heuristic~\ref{heur:H1} (analogous to~\cite{KMS11} at $L_r[1/2]$). Beyond $L_r[1/3]$, surpassing the early-abort variational floor of Lemma~\ref{lem:eaecm} uniformly on arbitrary primes $r$ appears to require algebraic constructions of smooth auxiliary abelian varieties over $\F_r$ without trial search~\cite{Zhou26,Rito26}.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+\footnotesize
+\setlength{\itemsep}{0pt}
+\setlength{\parskip}{1pt}
+
+\bibitem{Akshima26}
+Akshima, R.~Bacho, Y.-H.~Huang, E.~Kiltz, A.~Nishaburi, S.~Nooripoor, N.~Tittelbach, and E.~Wiedijk.
+A subexponential time algorithm for elliptic curve discrete logarithm.
+IACR ePrint 2026/3187, 2026.
+
+\bibitem{BLS02}
+P.~S.~L.~M.~Barreto, B.~Lynn, and M.~Scott.
+Constructing elliptic curves with prescribed embedding degrees.
+In \emph{SCN 2002}, LNCS 2576, pp.~257--267, Springer, 2003.
+
+\bibitem{BN05}
+P.~S.~L.~M.~Barreto and M.~Naehrig.
+Pairing-friendly elliptic curves of prime order.
+In \emph{SAC 2005}, LNCS 3897, pp.~319--331, Springer, 2006.
+
+\bibitem{BernsteinLange14}
+D.~J.~Bernstein and T.~Lange.
+Batch NFS.
+In \emph{SAC 2014}, LNCS 8781, pp.~38--58, Springer, 2014.
+
+\bibitem{CSIFiSh19}
+W.~Beullens, T.~Kleinjung, and F.~Vercauteren.
+CSI-FiSh: Efficient isogeny based signatures through class group computations.
+In \emph{ASIACRYPT 2019}, LNCS 11921, pp.~227--247, Springer, 2019.
+
+\bibitem{BonehLipton96}
+D.~Boneh and R.~J.~Lipton.
+Algorithms for black-box fields and their application to cryptography.
+In \emph{CRYPTO '96}, LNCS 1109, pp.~283--297, Springer, 1996.
+
+\bibitem{BotrelOrbitBatch26}
+G.~Botrel.
+A general cube-root discrete logarithm attack on pairing-based cryptography.
+IACR Cryptology ePrint Archive, Report 2026/3546, 2026.
+\url{https://eprint.iacr.org/2026/3546}.
+
+\bibitem{BotrelSubgroupCDH26}
+G.~Botrel.
+Subexponential subgroup Diffie--Hellman in finite fields.
+Preprint, December 2026.
+
+\bibitem{BW05}
+F.~Brezing and A.~Weng.
+Elliptic curves suitable for pairing based cryptography.
+\emph{Des.\ Codes Cryptogr.}, 37(1):133--141, 2005.
+
+\bibitem{Bulgaru26b}
+C.~Bulgaru.
+Single-sum CM abelian surfaces, pure characteristic-$p$ formal theta doubling, and zero-CRT hybrid transfer for the ECDLP.
+Hexagon preprint 2612.03998v2, December 2026.
+
+\bibitem{CEP83}
+E.~R.~Canfield, P.~Erd\H{o}s, and C.~Pomerance.
+On a problem of Oppenheim concerning ``Factorisatio Numerorum''.
+\emph{J.\ Number Theory}, 17(1):1--28, 1983.
+
+\bibitem{CL15}
+G.~Castagnos and F.~Laguillaumie.
+Linearly homomorphic encryption from DDH.
+In \emph{CT-RSA 2015}, LNCS 9048, pp.~487--505, Springer, 2015.
+
+\bibitem{CSIDH18}
+W.~Castryck, T.~Lange, C.~Martindale, L.~Panny, and J.~Renes.
+CSIDH: An efficient post-quantum commutative group action.
+In \emph{ASIACRYPT 2018}, LNCS 11274, pp.~395--427, Springer, 2018.
+
+\bibitem{Cheon06}
+J.~H.~Cheon.
+Security analysis of the strong Diffie--Hellman problem.
+In \emph{EUROCRYPT 2006}, LNCS 4004, pp.~1--11, Springer, 2006.
+
+\bibitem{Coppersmith93}
+D.~Coppersmith.
+Modifications to the number field sieve.
+\emph{J.\ Cryptology}, 6(3):169--180, 1993.
+
+\bibitem{SCALLOP23}
+L.~De~Feo, T.~B.~Fouotsa, P.~Kutas, A.~Leroux, S.-P.~Merz, L.~Panny, and B.~Wesolowski.
+SCALLOP: Scaling the CSI-FiSh.
+In \emph{PKC 2023}, LNCS 13940, pp.~345--375, Springer, 2023.
+
+\bibitem{HafnerMcCurley89}
+J.~L.~Hafner and K.~S.~McCurley.
+A rigorous subexponential algorithm for computation of class groups.
+\emph{J.\ Amer.\ Math.\ Soc.}, 2(4):837--850, 1989.
+
+\bibitem{HildebrandTenenbaum86}
+A.~Hildebrand and G.~Tenenbaum.
+On integers free of large prime factors.
+\emph{Trans.\ Amer.\ Math.\ Soc.}, 296(1):265--290, 1986.
+
+\bibitem{Howe93}
+E.~W.~Howe.
+On the group orders of elliptic curves over finite fields.
+\emph{Compos.\ Math.}, 85(2):229--247, 1993.
+
+\bibitem{KSS08}
+E.~J.~Kachisa, E.~F.~Schaefer, and M.~Scott.
+Constructing Brezing--Weng pairing-friendly elliptic curves using elements in the cyclotomic field.
+In \emph{Pairing 2008}, LNCS 5209, pp.~126--135, Springer, 2008.
+
+\bibitem{Kiltz26}
+E.~Kiltz.
+Elliptic curve discrete logarithms in $L[1/2, 2]$ time.
+Hexagon preprint 2612.03048, December 2026.
+
+\bibitem{KMS11}
+N.~Koblitz, A.~Menezes, and I.~E.~Shparlinski.
+Discrete logarithms, Diffie--Hellman, and reductions.
+\emph{Vietnam J.\ Math.}, 39(3):267--285, 2011.
+
+\bibitem{Lenstra87}
+H.~W.~Lenstra, Jr.
+Factoring integers with elliptic curves.
+\emph{Ann.\ of Math.}, 126(3):649--673, 1987.
+
+\bibitem{Maurer94}
+U.~M.~Maurer.
+Towards the equivalence of breaking the Diffie--Hellman protocol and computing discrete logarithms.
+In \emph{CRYPTO '94}, LNCS 839, pp.~271--281, Springer, 1994.
+
+\bibitem{MaurerWolf99}
+U.~M.~Maurer and S.~Wolf.
+The relationship between breaking the Diffie--Hellman protocol and computing discrete logarithms.
+\emph{SIAM J.\ Comput.}, 28(5):1689--1721, 1999.
+
+\bibitem{MSV04}
+A.~Muzereau, N.~P.~Smart, and F.~Vercauteren.
+The equivalence between the DHP and DLP for elliptic curves used in practical applications.
+\emph{LMS J.\ Comput.\ Math.}, 7:50--72, 2004.
+
+\bibitem{PohligHellman78}
+S.~C.~Pohlig and M.~E.~Hellman.
+An improved algorithm for computing logarithms over $\mathrm{GF}(p)$ and its cryptographic significance.
+\emph{IEEE Trans.\ Inform.\ Theory}, 24(1):106--110, 1978.
+
+\bibitem{Pomerance82}
+C.~Pomerance.
+Analysis and comparison of some integer factoring algorithms.
+In \emph{Computational Methods in Number Theory}, Math.\ Centre Tracts 154, pp.~89--139, 1982.
+
+\bibitem{Rito26}
+G.~Rito.
+Discrete logarithms from Diffie--Hellman with four field elements of advice.
+Hexagon preprint 2612.04860, December 2026.
+
+\bibitem{Saias92}
+E.~Saias.
+Entiers sans grand ni petit facteur premier.~I.
+\emph{Acta Arith.}, 61(4):347--374, 1992.
+
+\bibitem{Schoof95}
+R.~Schoof.
+Counting points on elliptic curves over finite fields.
+\emph{J.\ Th\'eor.\ Nombres Bordeaux}, 7(1):219--254, 1995.
+
+\bibitem{Shmuely85}
+Z.~Shmuely.
+Composite Diffie--Hellman public-key generating systems are hard to break.
+Tech.\ Report 356, Technion, 1985.
+
+\bibitem{Wu26}
+D.~Wu.
+ECDLP in $L[1/2, 2]$ time without galactic constants.
+Hexagon preprint 2612.03842, December 2026.
+
+\bibitem{Zhang26}
+K.~Zhang.
+Elliptic curve discrete logarithms in $L[1/2]$ time.
+Hexagon preprint 2612.02490, December 2026.
+
+\bibitem{Zhou26}
+Y.~Zhou.
+A little advice suffices: Diffie--Hellman is as hard as discrete logarithm.
+arXiv:2611.22290, November 2026.
+
+\end{thebibliography}
+
+\end{document}
