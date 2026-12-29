@@ -4,6 +4,14 @@
 
 Preprints, LaTeX sources, and standalone verification suites.
 
+> **Warning:** These are **not peer-reviewed papers**. They are unreviewed research preprints and may contain errors, unproved steps, or gaps.
+
+---
+
+## Known Issues
+
+- [`subgroup-cdh/`](subgroup-cdh/README.md#known-issues) — Issues with Engine 1 and Engine 2.
+
 ---
 
 ## Papers

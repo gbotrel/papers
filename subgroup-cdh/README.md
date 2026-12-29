@@ -4,6 +4,11 @@
 
 This repository contains the self-contained LaTeX manuscript, compiled PDF, and standalone verification suite for *Subexponential Subgroup Diffie--Hellman in Finite Fields*.
 
+## Known Issues
+
+- **Engine 1:** Theorem 3.3 drops linear half-space indicators; proof incomplete.
+- **Engine 2:** Section 5.1 sharp-box Poisson step fails; bypassed in code.
+
 ## Repository Layout
 
 - `paper/main.tex` — Self-contained LaTeX manuscript (`11pt`, `1in` margins, BasicTeX `pdflatex` compatible, embedded bibliography).
